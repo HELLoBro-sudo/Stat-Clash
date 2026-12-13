@@ -13,16 +13,12 @@
       <header class="topbar">
         <div class="brand">
           <span class="brand-logo" aria-hidden="true">⚡</span>
-          <div>
-            <h1>STAT CLASH</h1>
-            <p class="subtitle">Multi-Sport Trading Card Battler</p>
-          </div>
+          <h1>STAT CLASH</h1>
+          <span id="live-friend-badge" class="pill-badge" hidden></span>
         </div>
-        <div class="topbar-actions">
-          <button id="btn-home-menu" class="pill-btn" type="button">🏠 Menu</button>
-          <button id="btn-friend-match" class="pill-btn friend-pill" type="button">👥 Friend Code</button>
-          <button id="btn-new-match" class="pill-btn" type="button">New Match</button>
-        </div>
+        <button id="btn-hamburger" class="hamburger-btn" type="button" aria-label="Open game menu" aria-haspopup="dialog">
+          ☰
+        </button>
       </header>
 
       <main class="main-content">
@@ -318,22 +314,26 @@
         </section>
       </main>
 
-      <!-- Bottom Mobile Navigation -->
-      <nav class="bottom-nav" aria-label="Primary navigation">
-        <button class="nav-btn is-active" data-tab="battle" type="button">
-          <span aria-hidden="true">⚔️</span><span>Battle</span>
-        </button>
-        <button class="nav-btn" data-tab="scan" type="button">
-          <span aria-hidden="true">📷</span><span>Scan</span>
-        </button>
-        <button class="nav-btn" data-tab="binder" type="button">
-          <span aria-hidden="true">🃏</span><span>Binder</span>
-        </button>
-        <button class="nav-btn" data-tab="rules" type="button">
-          <span aria-hidden="true">📘</span><span>Rules</span>
-        </button>
-      </nav>
     </div>
+
+    <!-- Top-Right Hamburger Navigation & Match Menu -->
+    <dialog id="nav-menu-dialog" class="result-dialog nav-drawer-dialog">
+      <div class="attack-modal-header">
+        <h3 style="margin:0;font-size:1.02rem;">⚡ STAT CLASH Menu</h3>
+        <button id="btn-close-nav-menu" class="clash-close-btn" style="position:static;width:30px;height:30px;font-size:0.85rem;" type="button" aria-label="Close menu">✕</button>
+      </div>
+      <div class="drawer-list">
+        <button id="btn-home-menu" class="drawer-item" type="button">🏠 Start Menu</button>
+        <button class="drawer-item nav-btn is-active" data-tab="battle" type="button">⚔️ Battle Arena</button>
+        <button class="drawer-item nav-btn" data-tab="scan" type="button">📷 Scan Sports Card</button>
+        <button class="drawer-item nav-btn" data-tab="binder" type="button">🃏 Card Binder</button>
+        <button class="drawer-item nav-btn" data-tab="rules" type="button">📘 Rules &amp; Type Wheel</button>
+        <button id="btn-drawer-tutorial" class="drawer-item" type="button">🎓 Tutorial Mode</button>
+        <hr class="drawer-sep" />
+        <button id="btn-friend-match" class="drawer-item friend-pill" type="button">👥 Friend Code / Multiplayer</button>
+        <button id="btn-new-match" class="drawer-item" type="button">🔄 New Match</button>
+      </div>
+    </dialog>
 
     <!-- Opening 3D Coin Flip Overlay -->
     <div id="coin-overlay" class="coin-overlay" hidden aria-hidden="true">

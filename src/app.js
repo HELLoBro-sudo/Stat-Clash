@@ -1505,8 +1505,13 @@ function setupFriendClient() {
       $('chat-messages').innerHTML = `<p class="muted" style="margin:auto;">Connected! Say hello to your friend.</p>`;
       $('btn-open-chat').hidden = false;
       $('chat-unread-dot').hidden = true;
-      $('btn-friend-match').textContent = `🔒 ${roomCode}`;
+      $('btn-friend-match').textContent = `🔒 Friend: ${roomCode}`;
       $('btn-friend-match').classList.add('is-live');
+      const liveBadge = $('live-friend-badge');
+      if (liveBadge) {
+        liveBadge.textContent = `🔒 ${roomCode}`;
+        liveBadge.hidden = false;
+      }
       $('btn-leave-friend').hidden = false;
       if ($('friend-dialog')?.open) $('friend-dialog').close();
       showBattleArena();
@@ -1521,8 +1526,10 @@ function setupFriendClient() {
       stopTurnTimer();
       $('btn-open-chat').hidden = true;
       $('chat-unread-dot').hidden = true;
-      $('btn-friend-match').textContent = '👥 Friend Code';
+      $('btn-friend-match').textContent = '👥 Friend Code / Multiplayer';
       $('btn-friend-match').classList.remove('is-live');
+      const liveBadge = $('live-friend-badge');
+      if (liveBadge) liveBadge.hidden = true;
       $('btn-leave-friend').hidden = true;
       $('friend-status').textContent = 'Friend disconnected. Returned to Solo CPU mode.';
       if (battle) {
@@ -2001,14 +2008,36 @@ function openTutorialMode() {
   $('tutorial-dialog').showModal();
 }
 
+function closeNavMenu() {
+  const dlg = $('nav-menu-dialog');
+  if (dlg?.open) dlg.close();
+}
+
 // --- Event Wiring ---
 function initEvents() {
-  // Bottom Nav
+  // Top-Right Hamburger Menu
+  $('btn-hamburger').addEventListener('click', () => {
+    $('nav-menu-dialog').showModal();
+  });
+  $('btn-close-nav-menu').addEventListener('click', closeNavMenu);
+  $('nav-menu-dialog').addEventListener('click', (e) => {
+    if (e.target === $('nav-menu-dialog')) closeNavMenu();
+  });
+  $('btn-drawer-tutorial').addEventListener('click', () => {
+    closeNavMenu();
+    openTutorialMode();
+  });
+
+  // Navigation items inside Hamburger Menu
   document.querySelectorAll('.nav-btn').forEach((btn) => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    btn.addEventListener('click', () => {
+      closeNavMenu();
+      switchTab(btn.dataset.tab);
+    });
   });
 
   $('btn-home-menu').addEventListener('click', () => {
+    closeNavMenu();
     showStartMenu();
   });
 
@@ -2017,8 +2046,10 @@ function initEvents() {
     if (friendMode && friendClient) {
       friendClient.disconnect();
       friendMode = false;
-      $('btn-friend-match').textContent = '👥 Friend Code';
+      $('btn-friend-match').textContent = '👥 Friend Code / Multiplayer';
       $('btn-friend-match').classList.remove('is-live');
+      const liveBadge = $('live-friend-badge');
+      if (liveBadge) liveBadge.hidden = true;
       $('btn-open-chat').hidden = true;
     }
     startNewMatch();
@@ -2079,6 +2110,7 @@ function initEvents() {
   $('btn-menu-binder').addEventListener('click', () => switchTab('binder'));
 
   $('btn-new-match').addEventListener('click', () => {
+    closeNavMenu();
     switchTab('battle');
     if (friendMode && friendClient?.isConnected) {
       startFriendMatchHandshake(friendClient.role);
@@ -2089,6 +2121,7 @@ function initEvents() {
 
   // Private Friend-Code Modal Events
   $('btn-friend-match').addEventListener('click', () => {
+    closeNavMenu();
     $('friend-dialog').showModal();
   });
   $('btn-close-friend-modal').addEventListener('click', () => {
