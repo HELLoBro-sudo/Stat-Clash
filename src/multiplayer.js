@@ -134,6 +134,16 @@ async function loadPeerJs() {
   return window.Peer;
 }
 
+const ICE_CONFIG = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ],
+  iceCandidatePoolSize: 4,
+};
+
 export class FriendRoomClient {
   constructor({ onStatus, onConnected, onMessage, onDisconnected }) {
     this.onStatus = onStatus || (() => {});
@@ -148,6 +158,20 @@ export class FriendRoomClient {
     this.conn = null;
     this.bc = null;
     this.locked = false;
+    this._connectTimer = null;
+
+    // Reconnect signaling socket automatically when returning from texting a friend code on mobile
+    this._onVisibility = () => {
+      if (document.visibilityState === 'visible' && this.peer && this.peer.disconnected && !this.peer.destroyed) {
+        try {
+          this.peer.reconnect();
+          if (!this.locked) {
+            this.onStatus(`🔄 Reconnected room ${this.roomCode} — waiting for friend...`);
+          }
+        } catch {}
+      }
+    };
+    document.addEventListener('visibilitychange', this._onVisibility);
   }
 
   get isConnected() {
@@ -164,13 +188,27 @@ export class FriendRoomClient {
     this._setupLocalChannel(this.roomCode);
 
     try {
-      this.onStatus(`Room ${this.roomCode} ready — waiting for friend...`);
+      this.onStatus(`Setting up encrypted room ${this.roomCode}...`);
       const Peer = await loadPeerJs();
       const peerId = `statclash-${this.roomCode.toLowerCase()}`;
-      this.peer = new Peer(peerId, { debug: 0 });
+      this.peer = new Peer(peerId, {
+        debug: 0,
+        secure: true,
+        config: ICE_CONFIG,
+      });
 
       this.peer.on('open', () => {
         this.onStatus(`🔒 Encrypted room ${this.roomCode} active — share code with your friend.`);
+      });
+
+      this.peer.on('disconnected', () => {
+        if (!this.peer?.destroyed) {
+          setTimeout(() => {
+            try {
+              if (this.peer?.disconnected && !this.peer.destroyed) this.peer.reconnect();
+            } catch {}
+          }, 1000);
+        }
       });
 
       this.peer.on('connection', (conn) => {
@@ -185,11 +223,12 @@ export class FriendRoomClient {
         this._wireWebRtcConn(conn);
       });
 
-      this.peer.on('error', () => {
-        this.onStatus(`Room ${this.roomCode} active (Local tab mode — P2P relay offline).`);
+      this.peer.on('error', (err) => {
+        const type = err?.type || 'network';
+        this.onStatus(`P2P signaling warning (${type}) — tap Create Friend Code again if friend can't join.`);
       });
     } catch {
-      this.onStatus(`Room ${this.roomCode} active (Local tab mode — open another tab to test).`);
+      this.onStatus(`Room ${this.roomCode} active (Local tab mode — P2P relay offline).`);
     }
 
     return this.roomCode;
@@ -212,20 +251,37 @@ export class FriendRoomClient {
     try {
       this.onStatus(`Connecting securely to ${code}...`);
       const Peer = await loadPeerJs();
-      this.peer = new Peer({ debug: 0 });
+      this.peer = new Peer({
+        debug: 0,
+        secure: true,
+        config: ICE_CONFIG,
+      });
 
       this.peer.on('open', () => {
         if (this.locked) return; // Already connected via local channel
         const targetId = `statclash-${code.toLowerCase()}`;
-        const conn = this.peer.connect(targetId, { reliable: true });
+        const conn = this.peer.connect(targetId, { reliable: true, serialization: 'json' });
         this.conn = conn;
         this.transport = 'webrtc';
         this._wireWebRtcConn(conn);
+
+        this._connectTimer = setTimeout(() => {
+          if (!this.isConnected) {
+            this.onStatus(
+              `Connection timed out for ${code}. Make sure Host stayed on the page, both devices aren't on VPN/Private Relay, and try Join again.`
+            );
+          }
+        }, 12000);
       });
 
-      this.peer.on('error', () => {
+      this.peer.on('error', (err) => {
         if (!this.locked) {
-          this.onStatus(`Could not reach room ${code} over P2P. Check the code and try again.`);
+          const type = err?.type || 'network';
+          if (type === 'peer-unavailable') {
+            this.onStatus(`Room ${code} not found. Ask your friend to generate a fresh code and keep the tab open.`);
+          } else {
+            this.onStatus(`P2P connection error (${type}). Check network/VPN and tap Join again.`);
+          }
         }
       });
     } catch {
@@ -267,6 +323,10 @@ export class FriendRoomClient {
 
   _wireWebRtcConn(conn) {
     conn.on('open', () => {
+      if (this._connectTimer) {
+        clearTimeout(this._connectTimer);
+        this._connectTimer = null;
+      }
       this.locked = true;
       this.onStatus(`🔒 Encrypted P2P match connected (${this.roomCode})`);
       this.onConnected({ role: this.role, roomCode: this.roomCode, transport: 'webrtc' });
@@ -274,6 +334,9 @@ export class FriendRoomClient {
     conn.on('data', (raw) => {
       const valid = validateIncomingPacket(raw);
       if (valid) this.onMessage(valid);
+    });
+    conn.on('error', () => {
+      this.onStatus(`Connection interrupted (${this.roomCode}). Try reconnecting.`);
     });
     conn.on('close', () => {
       this.disconnect();
@@ -291,6 +354,10 @@ export class FriendRoomClient {
   }
 
   disconnect() {
+    if (this._connectTimer) {
+      clearTimeout(this._connectTimer);
+      this._connectTimer = null;
+    }
     if (this.bc && this.locked) {
       try {
         this.bc.postMessage({ _ctrl: 'LOCAL_LEAVE' });
