@@ -992,6 +992,103 @@ html, body {
   margin-bottom: 10px;
 }
 
+.dual-scan-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.scan-slot-card {
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scan-thumb-box {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b1120;
+  border: 1.5px dashed rgba(148, 163, 184, 0.3);
+  display: grid;
+  place-items: center;
+}
+
+.scan-thumb-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scan-thumb-empty {
+  text-align: center;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.scan-thumb-empty span {
+  font-size: 1.6rem;
+}
+
+.scan-slot-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.small-btn {
+  padding: 7px 6px;
+  font-size: 0.72rem;
+  border-radius: 9px;
+}
+
+.camera-overlay-bar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: rgba(2, 6, 23, 0.82);
+  padding: 6px 8px;
+  border-radius: 12px;
+}
+
+.stat-lock-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.override-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.field input[readonly] {
+  opacity: 0.72;
+  background: rgba(15, 23, 42, 0.7);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
 .camera-box video,
 .camera-box img {
   width: 100%;

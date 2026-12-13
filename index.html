@@ -188,50 +188,91 @@
           </div>
         </section>
 
-        <!-- TAB 2: CARD SCANNER -->
+        <!-- TAB 2: VERIFIED FRONT + BACK CARD SCANNER -->
         <section id="tab-scan" class="tab-panel" aria-label="Scan Sports Card">
           <div class="panel-card">
-            <h2>Scan Your Sports Card</h2>
-            <p class="muted">
-              Snap a photo of your physical trading card, then enter or OCR the stats on the back to forge a playable battle card.
+            <div class="binder-header" style="margin-bottom:6px;">
+              <div>
+                <h2>Front &amp; Back Card Scanner</h2>
+                <p class="muted" style="margin-bottom:0;">
+                  Scan the <strong>front</strong> for card art, then scan the <strong>back</strong> to automatically pull verified stats—preventing manual entry errors and cheating.
+                </p>
+              </div>
+              <span id="scan-verified-badge" class="pill-badge" hidden>✅ Verified Scan</span>
+            </div>
+
+            <!-- Dual Front / Back Preview Tiles -->
+            <div class="dual-scan-grid">
+              <div class="scan-slot-card" id="front-slot-box">
+                <span class="field-label">1. Front of Card (Art)</span>
+                <div class="scan-thumb-box">
+                  <img id="scan-front-img" alt="Front of sports card" hidden />
+                  <div id="front-placeholder" class="scan-thumb-empty">
+                    <span>🃏</span>
+                    <small>No Front Photo</small>
+                  </div>
+                </div>
+                <div class="scan-slot-btns">
+                  <button id="btn-cam-front" class="action-btn primary small-btn" type="button">📷 Camera</button>
+                  <label class="action-btn secondary small-btn file-btn">
+                    Upload
+                    <input id="file-front-input" type="file" accept="image/*" capture="environment" hidden />
+                  </label>
+                </div>
+              </div>
+
+              <div class="scan-slot-card" id="back-slot-box">
+                <span class="field-label">2. Back of Card (Auto-OCR)</span>
+                <div class="scan-thumb-box">
+                  <img id="scan-back-img" alt="Back of sports card" hidden />
+                  <div id="back-placeholder" class="scan-thumb-empty">
+                    <span>📊</span>
+                    <small>No Back Photo</small>
+                  </div>
+                </div>
+                <div class="scan-slot-btns">
+                  <button id="btn-cam-back" class="action-btn accent small-btn" type="button">📷 Scan Back</button>
+                  <label class="action-btn secondary small-btn file-btn">
+                    Upload
+                    <input id="file-back-input" type="file" accept="image/*" capture="environment" hidden />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Shared Live Camera Viewfinder (opens when scanning Front or Back) -->
+            <div id="live-camera-panel" class="camera-box" hidden style="margin-top:10px;">
+              <video id="camera-video" playsinline muted></video>
+              <div class="card-frame-guide" aria-hidden="true"></div>
+              <div class="camera-overlay-bar">
+                <span id="camera-target-label" class="pill-badge">Scanning Front</span>
+                <button id="btn-capture-frame" class="action-btn accent small-btn" type="button">📸 Snap</button>
+                <button id="btn-close-camera" class="pill-btn" type="button">Cancel</button>
+              </div>
+            </div>
+
+            <p id="ocr-status" class="ocr-status" aria-live="polite">
+              Tip: Hold the back of the card flat in bright light for best automatic stat reading.
             </p>
 
-            <div class="camera-box">
-              <video id="camera-video" playsinline muted hidden></video>
-              <img id="scan-preview-img" alt="Scanned card preview" hidden />
-              <div id="camera-placeholder" class="camera-placeholder">
-                <span>📷</span>
-                <p>No card photo yet</p>
-              </div>
-              <div class="card-frame-guide" aria-hidden="true"></div>
-            </div>
-
-            <div class="scanner-actions">
-              <button id="btn-start-camera" class="action-btn primary" type="button">Open Camera</button>
-              <button id="btn-capture-frame" class="action-btn accent" type="button" hidden>Snap Photo</button>
-              <label class="action-btn secondary file-btn">
-                Upload Photo
-                <input id="file-card-input" type="file" accept="image/*" capture="environment" hidden />
-              </label>
-              <button id="btn-run-ocr" class="action-btn ghost" type="button" hidden>Auto-Read Stats (OCR)</button>
-            </div>
-            <p id="ocr-status" class="ocr-status" aria-live="polite"></p>
-
             <div class="preset-row">
-              <span class="field-label">Quick Demo Cards:</span>
+              <span class="field-label">Quick Demo Cards (Verified Samples):</span>
               <div id="preset-buttons" class="preset-chips"></div>
             </div>
           </div>
 
           <form id="scan-form" class="panel-card form-stack">
-            <h3>Card Details &amp; Back-of-Card Stats</h3>
+            <div class="binder-header" style="margin-bottom:2px;">
+              <h3 style="margin:0;">Auto-Extracted Card Stats</h3>
+              <button id="btn-rescan-back" class="pill-btn" type="button" hidden>🔄 Re-Read Back</button>
+            </div>
 
             <div class="sport-selector" id="scan-sport-selector" role="radiogroup" aria-label="Select Sport"></div>
 
             <div class="form-grid-2">
               <label class="field">
                 <span>Athlete Name</span>
-                <input id="input-name" type="text" placeholder="e.g. Kobe Bryant" required />
+                <input id="input-name" type="text" placeholder="Auto-filled or enter name" required />
               </label>
               <label class="field">
                 <span>Team</span>
@@ -247,13 +288,13 @@
               </label>
             </div>
 
-            <label class="field">
-              <span>Quick Paste Stat Line (optional)</span>
-              <div class="inline-parse">
-                <input id="input-statline" type="text" placeholder="e.g. 28.4 PPG, 7.5 RPG, 6.8 APG, 2.1 STL+BLK" />
-                <button id="btn-parse-line" class="pill-btn" type="button">Parse</button>
-              </div>
-            </label>
+            <div class="stat-lock-header">
+              <span class="field-label" style="margin:0;">🔒 Locked Stats (Pulled from Back Photo)</span>
+              <label class="override-toggle">
+                <input id="chk-manual-override" type="checkbox" />
+                <span>Unlock manual fix (Unverified)</span>
+              </label>
+            </div>
 
             <div id="dynamic-stat-fields" class="form-grid-2"></div>
 
