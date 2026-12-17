@@ -278,7 +278,7 @@
               <div id="live-card-preview" class="wiz-card-preview"></div>
 
               <button class="action-btn primary full-width" style="padding:13px;font-size:0.95rem;" type="submit">
-                💾 Save Card to Binder &amp; Battle
+                💾 Save Card to Binder
               </button>
 
               <div class="wiz-sub-row">
@@ -591,6 +591,20 @@
       <div id="inspect-card-details" class="inspect-details"></div>
       <div class="dialog-actions">
         <button id="btn-close-inspect" class="action-btn secondary full-width" type="button">Close</button>
+      </div>
+    </dialog>
+
+    <!-- Post-Scan Saved Confirmation Modal -->
+    <dialog id="scan-saved-dialog" class="result-dialog">
+      <div class="dialog-body">
+        <div class="result-icon">✅</div>
+        <h2 style="margin:0 0 6px;">Card Saved!</h2>
+        <p id="scan-saved-desc" class="muted"></p>
+        <div class="form-stack" style="margin-top:14px;">
+          <button id="btn-saved-scan-more" class="action-btn primary full-width" type="button">📷 Continue Scanning</button>
+          <button id="btn-saved-home" class="action-btn secondary full-width" type="button">🏠 Return to Home Menu</button>
+          <button id="btn-saved-binder" class="pill-btn full-width" type="button">🃏 View in Binder</button>
+        </div>
       </div>
     </dialog>
 

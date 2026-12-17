@@ -2521,8 +2521,21 @@ function initEvents() {
     roster = addCardToRoster(newCard);
     selectedLineupIds = [newCard.id, ...selectedLineupIds.filter((id) => id !== newCard.id)].slice(0, 4);
     resetScanWizard();
-    switchTab('battle');
-    startNewMatch();
+    $('scan-saved-desc').textContent = `${newCard.name} (${SPORTS[newCard.sport].icon} OVR ${newCard.ovr}) has been added to your Binder. What would you like to do next?`;
+    $('scan-saved-dialog').showModal();
+  });
+
+  $('btn-saved-scan-more').addEventListener('click', () => {
+    $('scan-saved-dialog').close();
+    resetScanWizard();
+  });
+  $('btn-saved-home').addEventListener('click', () => {
+    $('scan-saved-dialog').close();
+    showStartMenu();
+  });
+  $('btn-saved-binder').addEventListener('click', () => {
+    $('scan-saved-dialog').close();
+    switchTab('binder');
   });
 
   // Binder Export & Import (includes embedded scanned card images)
