@@ -467,7 +467,7 @@ html, body {
 .card-art-frame {
   position: relative;
   width: 100%;
-  aspect-ratio: 5 / 6;
+  aspect-ratio: 5 / 7;
   border-radius: 11px;
   overflow: hidden;
   background: #020617;
@@ -982,7 +982,7 @@ html, body {
 .camera-box {
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 3 / 4;
   border-radius: 14px;
   overflow: hidden;
   background: #020617;
@@ -1011,7 +1011,7 @@ html, body {
 
 .scan-thumb-box {
   width: 100%;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 5 / 7;
   border-radius: 10px;
   overflow: hidden;
   background: #0b1120;
@@ -1107,9 +1107,14 @@ html, body {
 
 .card-frame-guide {
   position: absolute;
-  inset: 12% 24%;
-  border: 2px dashed rgba(56, 189, 248, 0.55);
-  border-radius: 12px;
+  top: 7%;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 76%;
+  aspect-ratio: 5 / 7;
+  border: 2.5px solid #38bdf8;
+  border-radius: 14px;
+  box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.56), inset 0 0 18px rgba(56, 189, 248, 0.25);
   pointer-events: none;
 }
 

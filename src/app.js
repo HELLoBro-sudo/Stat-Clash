@@ -21,10 +21,13 @@ import {
   addCardToRoster,
   ensureStarterDeckInRoster,
   awardXpToCards,
+  exportBinderFile,
+  mergeImportedCards,
 } from './cards.js';
 import {
   compressImageSource,
   preprocessBackForOCR,
+  getCameraGuideCropRect,
   computeScanFingerprint,
   startCamera,
   stopCamera,
@@ -1488,11 +1491,11 @@ function applyParsedStats(text, forceSport = null) {
   return parsed;
 }
 
-async function processBackOfCardForStats(source) {
+async function processBackOfCardForStats(source, guideRectNorm = null) {
   try {
-    $('ocr-status').textContent = 'Enhancing back-of-card image for OCR...';
-    scanBackImageUrl = await compressImageSource(source, 420, 0.8);
-    scanBackOcrDataUrl = await preprocessBackForOCR(source);
+    $('ocr-status').textContent = 'Auto-cropping to 2.5×3.5 card & enhancing for OCR...';
+    scanBackImageUrl = await compressImageSource(source, 420, 0.84, guideRectNorm);
+    scanBackOcrDataUrl = await preprocessBackForOCR(source, guideRectNorm);
 
     $('back-placeholder').hidden = true;
     $('scan-back-img').src = scanBackImageUrl;
@@ -2388,15 +2391,17 @@ function initEvents() {
 
   $('btn-capture-frame').addEventListener('click', async () => {
     const videoEl = $('camera-video');
+    const guideEl = document.querySelector('#live-camera-panel .card-frame-guide');
+    const guideRectNorm = getCameraGuideCropRect(videoEl, guideEl);
     if (cameraTarget === 'front') {
-      scanFrontImageUrl = await compressImageSource(videoEl, 420, 0.82);
+      scanFrontImageUrl = await compressImageSource(videoEl, 420, 0.84, guideRectNorm);
       $('front-placeholder').hidden = true;
       $('scan-front-img').src = scanFrontImageUrl;
       $('scan-front-img').hidden = false;
-      $('ocr-status').textContent = 'Front photo captured! Now scan or upload the Back of the card to pull stats.';
+      $('ocr-status').textContent = 'Front cropped to exact 2.5×3.5 card size! Now scan or upload the Back to pull stats.';
       updateLiveCardPreview();
     } else {
-      await processBackOfCardForStats(videoEl);
+      await processBackOfCardForStats(videoEl, guideRectNorm);
     }
     stopCamera(activeStream);
     activeStream = null;
@@ -2486,6 +2491,46 @@ function initEvents() {
     $('ocr-status').textContent = `Saved ${newCard.name} to your Binder!`;
     switchTab('battle');
     startNewMatch();
+  });
+
+  // Binder Export & Import (includes embedded scanned card images)
+  $('btn-export-binder').addEventListener('click', () => {
+    exportBinderFile(roster);
+    $('binder-status').textContent = `✅ Exported ${roster.length} cards (with all scanned images) to a backup JSON file!`;
+  });
+
+  $('file-import-binder').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const rawList = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.cards) ? parsed.cards : null;
+      if (!rawList) {
+        throw new Error('Invalid binder file. Please choose a STAT CLASH .json export.');
+      }
+      const sanitized = rawList
+        .map((c) => {
+          const clean = sanitizeRemoteCard(c);
+          if (!clean) return null;
+          clean.verified = Boolean(c.verified);
+          clean.scanHash = typeof c.scanHash === 'string' ? c.scanHash.slice(0, 24) : null;
+          return clean;
+        })
+        .filter(Boolean);
+
+      const { merged, addedCount } = mergeImportedCards(sanitized);
+      roster = merged;
+      renderBinder();
+      $('binder-status').textContent =
+        addedCount > 0
+          ? `✅ Imported ${addedCount} new card${addedCount === 1 ? '' : 's'} (with images) into your Binder!`
+          : 'All cards in that file are already in your Binder.';
+    } catch (err) {
+      $('binder-status').textContent = err.message || 'Could not import binder file.';
+    } finally {
+      e.target.value = '';
+    }
   });
 
   // Binder Filter & Lineup Selection

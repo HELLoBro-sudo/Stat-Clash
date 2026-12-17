@@ -8,71 +8,30 @@
  */
 
 /**
- * Resizes an image (File or Video frame) to a compact JPEG data URL.
+ * Standard sports trading card aspect ratio: 2.5" x 3.5" (5:7).
  */
-export function compressImageSource(source, maxWidth = 420, quality = 0.82) {
-  return new Promise((resolve, reject) => {
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-
-    const draw = (w, h) => {
-      const scale = Math.min(1, maxWidth / Math.max(1, w));
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
-      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/jpeg', quality));
-    };
-
-    if (source instanceof HTMLVideoElement) {
-      draw(source.videoWidth || 420, source.videoHeight || 560);
-      return;
-    }
-
-    if (source instanceof File || source instanceof Blob) {
-      const img = new Image();
-      const url = URL.createObjectURL(source);
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const scale = Math.min(1, maxWidth / Math.max(1, img.width));
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-      img.onerror = (err) => {
-        URL.revokeObjectURL(url);
-        reject(err);
-      };
-      img.src = url;
-      return;
-    }
-
-    reject(new Error('Unsupported image source'));
-  });
-}
+export const CARD_ASPECT_RATIO = 5 / 7;
 
 /**
- * Produces a higher-resolution, grayscale + high-contrast image specifically
- * tuned for reading small printed stat tables on the back of sports cards.
+ * Loads an image/video source onto an offscreen canvas at full working resolution.
  */
-export function preprocessBackForOCR(source) {
+function loadSourceToCanvas(source, maxDim = 1280) {
   return new Promise((resolve, reject) => {
     const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
-    const process = (w, h, drawFn) => {
-      const scale = Math.min(1.5, 1100 / Math.max(1, w));
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
-      ctx.filter = 'grayscale(100%) contrast(155%) brightness(105%)';
+    const renderScaled = (w, h, drawFn) => {
+      const scale = Math.min(1, maxDim / Math.max(1, w, h));
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
       drawFn(canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/png'));
+      resolve(canvas);
     };
 
     if (source instanceof HTMLVideoElement) {
-      process(source.videoWidth || 720, source.videoHeight || 960, (cw, ch) => {
-        ctx.drawImage(source, 0, 0, cw, ch);
-      });
+      const vw = source.videoWidth || 720;
+      const vh = source.videoHeight || 960;
+      renderScaled(vw, vh, (cw, ch) => ctx.drawImage(source, 0, 0, cw, ch));
       return;
     }
 
@@ -81,9 +40,7 @@ export function preprocessBackForOCR(source) {
       const url = URL.createObjectURL(source);
       img.onload = () => {
         URL.revokeObjectURL(url);
-        process(img.width, img.height, (cw, ch) => {
-          ctx.drawImage(img, 0, 0, cw, ch);
-        });
+        renderScaled(img.width, img.height, (cw, ch) => ctx.drawImage(img, 0, 0, cw, ch));
       };
       img.onerror = (err) => {
         URL.revokeObjectURL(url);
@@ -96,17 +53,215 @@ export function preprocessBackForOCR(source) {
     if (typeof source === 'string') {
       const img = new Image();
       img.onload = () => {
-        process(img.width, img.height, (cw, ch) => {
-          ctx.drawImage(img, 0, 0, cw, ch);
-        });
+        renderScaled(img.width, img.height, (cw, ch) => ctx.drawImage(img, 0, 0, cw, ch));
       };
       img.onerror = reject;
       img.src = source;
       return;
     }
 
-    reject(new Error('Unsupported OCR image source'));
+    reject(new Error('Unsupported image source'));
   });
+}
+
+/**
+ * Detects a trading card's bounding box against a contrasting table/background
+ * and returns an exact 2.5:3.5 (5:7) crop rectangle { x, y, w, h }.
+ */
+function detectTradingCardCropRect(canvas, guideRectNorm = null) {
+  const cw = canvas.width;
+  const ch = canvas.height;
+
+  // If snapped from the live camera with an on-screen 5:7 guide box, start from that exact guide region
+  if (guideRectNorm) {
+    const gx = Math.max(0, Math.round(guideRectNorm.x * cw));
+    const gy = Math.max(0, Math.round(guideRectNorm.y * ch));
+    const gw = Math.min(cw - gx, Math.round(guideRectNorm.w * cw));
+    const gh = Math.min(ch - gy, Math.round(guideRectNorm.h * ch));
+    return fitAspectRect(gx, gy, gw, gh, cw, ch, CARD_ASPECT_RATIO);
+  }
+
+  // Downsample to fast analysis grid (~160px wide) to detect card edges cleanly
+  const sampleW = Math.min(160, cw);
+  const sampleH = Math.max(1, Math.round((ch / cw) * sampleW));
+  const tmp = document.createElement('canvas');
+  tmp.width = sampleW;
+  tmp.height = sampleH;
+  const tctx = tmp.getContext('2d', { willReadFrequently: true });
+  tctx.drawImage(canvas, 0, 0, sampleW, sampleH);
+  const { data } = tctx.getImageData(0, 0, sampleW, sampleH);
+
+  // Sample average background color from the outer 4px border
+  let bgR = 0, bgG = 0, bgB = 0, bgCount = 0;
+  for (let y = 0; y < sampleH; y++) {
+    for (let x = 0; x < sampleW; x++) {
+      if (x < 4 || x >= sampleW - 4 || y < 4 || y >= sampleH - 4) {
+        const idx = (y * sampleW + x) * 4;
+        bgR += data[idx];
+        bgG += data[idx + 1];
+        bgB += data[idx + 2];
+        bgCount++;
+      }
+    }
+  }
+  bgR /= Math.max(1, bgCount);
+  bgG /= Math.max(1, bgCount);
+  bgB /= Math.max(1, bgCount);
+
+  // Build row/column foreground density profiles (pixels differing from border background)
+  const colCounts = new Uint16Array(sampleW);
+  const rowCounts = new Uint16Array(sampleH);
+  const threshold = 34;
+
+  for (let y = 2; y < sampleH - 2; y++) {
+    for (let x = 2; x < sampleW - 2; x++) {
+      const idx = (y * sampleW + x) * 4;
+      const diff =
+        Math.abs(data[idx] - bgR) +
+        Math.abs(data[idx + 1] - bgG) +
+        Math.abs(data[idx + 2] - bgB);
+      if (diff > threshold * 2.2) {
+        colCounts[x]++;
+        rowCounts[y]++;
+      }
+    }
+  }
+
+  const minColHits = Math.max(4, Math.round(sampleH * 0.14));
+  const minRowHits = Math.max(4, Math.round(sampleW * 0.14));
+
+  let left = 0;
+  while (left < sampleW - 1 && colCounts[left] < minColHits) left++;
+  let right = sampleW - 1;
+  while (right > left && colCounts[right] < minColHits) right--;
+  let top = 0;
+  while (top < sampleH - 1 && rowCounts[top] < minRowHits) top++;
+  let bottom = sampleH - 1;
+  while (bottom > top && rowCounts[bottom] < minRowHits) bottom--;
+
+  const boxW = right - left + 1;
+  const boxH = bottom - top + 1;
+  const areaRatio = (boxW * boxH) / (sampleW * sampleH);
+
+  // Use detected bounding box if it looks like a real card (between 12% and 94% of the frame)
+  if (areaRatio >= 0.12 && areaRatio <= 0.94 && boxW > 20 && boxH > 20) {
+    const scaleX = cw / sampleW;
+    const scaleY = ch / sampleH;
+    const rx = Math.round(left * scaleX);
+    const ry = Math.round(top * scaleY);
+    const rw = Math.round(boxW * scaleX);
+    const rh = Math.round(boxH * scaleY);
+    return fitAspectRect(rx, ry, rw, rh, cw, ch, CARD_ASPECT_RATIO);
+  }
+
+  // Clean centered 2.5:3.5 fallback if card already fills the frame or background is busy
+  return fitAspectRect(0, 0, cw, ch, cw, ch, CARD_ASPECT_RATIO);
+}
+
+/**
+ * Adjusts a bounding box around its center to match an exact target aspect ratio (5:7)
+ * while staying within canvas bounds.
+ */
+function fitAspectRect(x, y, w, h, maxW, maxH, targetAspect) {
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  let nw = w;
+  let nh = h;
+  const currentAspect = w / Math.max(1, h);
+
+  if (currentAspect > targetAspect) {
+    nw = Math.round(h * targetAspect);
+  } else {
+    nh = Math.round(w / targetAspect);
+  }
+
+  nw = Math.min(nw, maxW);
+  nh = Math.min(nh, maxH);
+  if (nw / nh > targetAspect) nw = Math.round(nh * targetAspect);
+  else nh = Math.round(nw / targetAspect);
+
+  const nx = Math.max(0, Math.min(maxW - nw, Math.round(cx - nw / 2)));
+  const ny = Math.max(0, Math.min(maxH - nh, Math.round(cy - nh / 2)));
+  return { x: nx, y: ny, w: Math.max(1, nw), h: Math.max(1, nh) };
+}
+
+/**
+ * Computes the normalized source-video rectangle corresponding to the visible
+ * 5:7 card guide overlay inside an object-fit:cover <video> element.
+ */
+export function getCameraGuideCropRect(videoEl, guideEl) {
+  if (!videoEl || !guideEl || !videoEl.videoWidth || !videoEl.videoHeight) return null;
+  const vRect = videoEl.getBoundingClientRect();
+  const gRect = guideEl.getBoundingClientRect();
+  if (!vRect.width || !vRect.height || !gRect.width || !gRect.height) return null;
+
+  const vw = videoEl.videoWidth;
+  const vh = videoEl.videoHeight;
+  const videoAspect = vw / vh;
+  const elemAspect = vRect.width / vRect.height;
+
+  // Compute how object-fit: cover maps source pixels into the video element
+  let renderedW, renderedH, offsetX, offsetY;
+  if (videoAspect > elemAspect) {
+    renderedH = vRect.height;
+    renderedW = renderedH * videoAspect;
+    offsetX = (renderedW - vRect.width) / 2;
+    offsetY = 0;
+  } else {
+    renderedW = vRect.width;
+    renderedH = renderedW / videoAspect;
+    offsetX = 0;
+    offsetY = (renderedH - vRect.height) / 2;
+  }
+
+  const relX = (gRect.left - vRect.left + offsetX) / renderedW;
+  const relY = (gRect.top - vRect.top + offsetY) / renderedH;
+  const relW = gRect.width / renderedW;
+  const relH = gRect.height / renderedH;
+
+  return {
+    x: Math.max(0, Math.min(1, relX)),
+    y: Math.max(0, Math.min(1, relY)),
+    w: Math.max(0.1, Math.min(1, relW)),
+    h: Math.max(0.1, Math.min(1, relH)),
+  };
+}
+
+/**
+ * Auto-crops a snapped or uploaded sports card photo to the exact 2.5" x 3.5" (5:7)
+ * trading card dimensions and returns a crisp JPEG data URL.
+ */
+export async function compressImageSource(source, maxWidth = 420, quality = 0.84, guideRectNorm = null) {
+  const srcCanvas = await loadSourceToCanvas(source, 1280);
+  const crop = detectTradingCardCropRect(srcCanvas, guideRectNorm);
+
+  const outW = Math.min(maxWidth, crop.w);
+  const outH = Math.round(outW / CARD_ASPECT_RATIO);
+  const out = document.createElement('canvas');
+  out.width = outW;
+  out.height = outH;
+  const ctx = out.getContext('2d');
+  ctx.drawImage(srcCanvas, crop.x, crop.y, crop.w, crop.h, 0, 0, outW, outH);
+  return out.toDataURL('image/jpeg', quality);
+}
+
+/**
+ * Auto-crops the back of the card to the exact 5:7 card area first, then applies
+ * grayscale + high-contrast enhancement so Tesseract.js reads stat tables cleanly.
+ */
+export async function preprocessBackForOCR(source, guideRectNorm = null) {
+  const srcCanvas = await loadSourceToCanvas(source, 1400);
+  const crop = detectTradingCardCropRect(srcCanvas, guideRectNorm);
+
+  const outW = Math.min(1000, Math.max(650, crop.w));
+  const outH = Math.round(outW / CARD_ASPECT_RATIO);
+  const out = document.createElement('canvas');
+  out.width = outW;
+  out.height = outH;
+  const ctx = out.getContext('2d');
+  ctx.filter = 'grayscale(100%) contrast(155%) brightness(105%)';
+  ctx.drawImage(srcCanvas, crop.x, crop.y, crop.w, crop.h, 0, 0, outW, outH);
+  return out.toDataURL('image/png');
 }
 
 /**

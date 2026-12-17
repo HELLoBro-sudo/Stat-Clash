@@ -231,3 +231,46 @@ export function awardXpToCards(cardIds, xpAmount) {
   saveRoster(updated);
   return updated;
 }
+
+/**
+ * Exports the full binder (including embedded scanned card images, stats, XP, and verification hashes)
+ * as a single portable JSON backup file.
+ */
+export function exportBinderFile(cards) {
+  const payload = {
+    app: 'STAT CLASH',
+    formatVersion: 1,
+    exportedAt: new Date().toISOString(),
+    cardCount: cards.length,
+    cards,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const dateTag = new Date().toISOString().slice(0, 10);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `stat-clash-binder-${dateTag}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/**
+ * Merges sanitized imported cards into the current binder without duplicating existing IDs.
+ */
+export function mergeImportedCards(importedCards) {
+  const existing = loadRoster();
+  const existingIds = new Set(existing.map((c) => c.id));
+  const added = [];
+  for (const card of importedCards) {
+    if (!card || !card.id) continue;
+    if (!existingIds.has(card.id)) {
+      existingIds.add(card.id);
+      added.push(card);
+    }
+  }
+  const merged = [...added, ...existing];
+  saveRoster(merged);
+  return { merged, addedCount: added.length };
+}

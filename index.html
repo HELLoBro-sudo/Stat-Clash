@@ -323,6 +323,14 @@
               <span class="field-label">Quick Starter Lineups:</span>
               <div id="starter-lineup-presets" class="preset-chips"></div>
             </div>
+            <div class="scanner-actions" style="margin-bottom:10px;">
+              <button id="btn-export-binder" class="action-btn primary small-btn" type="button">📤 Export Binder (with Images)</button>
+              <label class="action-btn secondary small-btn file-btn">
+                📥 Import Binder
+                <input id="file-import-binder" type="file" accept=".json,application/json" hidden />
+              </label>
+            </div>
+            <p id="binder-status" class="ocr-status" style="margin:0 0 8px;" aria-live="polite"></p>
             <div id="binder-filters" class="filter-chips"></div>
           </div>
           <div id="binder-grid" class="binder-grid"></div>
