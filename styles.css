@@ -1089,6 +1089,138 @@ html, body {
   cursor: not-allowed;
 }
 
+/* 3-Step Card Scanner Wizard */
+.wizard-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wizard-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.wiz-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.wiz-step span {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  font-size: 0.74rem;
+}
+
+.wiz-step.is-active {
+  color: var(--text);
+}
+
+.wiz-step.is-active span {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #020617;
+}
+
+.wiz-step.is-done {
+  color: #86efac;
+}
+
+.wiz-step.is-done span {
+  background: #22c55e;
+  border-color: #22c55e;
+  color: #052e16;
+}
+
+.wiz-line {
+  width: 28px;
+  height: 2px;
+  background: var(--border);
+}
+
+.wiz-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wiz-head {
+  text-align: center;
+}
+
+.wiz-head h2 {
+  margin: 0 0 4px;
+  font-size: 1.08rem;
+}
+
+.wizard-stage {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  aspect-ratio: 3 / 4;
+  margin-inline: auto;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #020617;
+  border: 1.5px solid var(--border);
+  display: grid;
+  place-items: center;
+}
+
+.wizard-stage video,
+.wizard-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.wiz-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 340px;
+  width: 100%;
+  margin-inline: auto;
+}
+
+.wiz-sub-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.wiz-card-preview {
+  max-width: 260px;
+  width: 100%;
+  margin-inline: auto;
+}
+
+.wiz-details {
+  background: rgba(2, 6, 23, 0.5);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.wiz-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
 .camera-box video,
 .camera-box img {
   width: 100%;

@@ -188,125 +188,136 @@
           </div>
         </section>
 
-        <!-- TAB 2: VERIFIED FRONT + BACK CARD SCANNER -->
+        <!-- TAB 2: STREAMLINED 3-STEP CARD SCANNER WIZARD -->
         <section id="tab-scan" class="tab-panel" aria-label="Scan Sports Card">
-          <div class="panel-card">
-            <div class="binder-header" style="margin-bottom:6px;">
-              <div>
-                <h2>Front &amp; Back Card Scanner</h2>
-                <p class="muted" style="margin-bottom:0;">
-                  Scan the <strong>front</strong> for card art, then scan the <strong>back</strong> to automatically pull verified stats—preventing manual entry errors and cheating.
-                </p>
-              </div>
-              <span id="scan-verified-badge" class="pill-badge" hidden>✅ Verified Scan</span>
+          <div class="panel-card wizard-shell">
+            <!-- 3-Step Progress Indicator -->
+            <div class="wizard-stepper" aria-label="Scan progress">
+              <div class="wiz-step is-active" data-wiz-step="1"><span>1</span>Front</div>
+              <div class="wiz-line"></div>
+              <div class="wiz-step" data-wiz-step="2"><span>2</span>Back</div>
+              <div class="wiz-line"></div>
+              <div class="wiz-step" data-wiz-step="3"><span>3</span>Save</div>
             </div>
 
-            <!-- Dual Front / Back Preview Tiles -->
-            <div class="dual-scan-grid">
-              <div class="scan-slot-card" id="front-slot-box">
-                <span class="field-label">1. Front of Card (Art)</span>
-                <div class="scan-thumb-box">
-                  <img id="scan-front-img" alt="Front of sports card" hidden />
-                  <div id="front-placeholder" class="scan-thumb-empty">
-                    <span>🃏</span>
-                    <small>No Front Photo</small>
-                  </div>
-                </div>
-                <div class="scan-slot-btns">
-                  <button id="btn-cam-front" class="action-btn primary small-btn" type="button">📷 Camera</button>
-                  <label class="action-btn secondary small-btn file-btn">
-                    Upload
-                    <input id="file-front-input" type="file" accept="image/*" capture="environment" hidden />
-                  </label>
-                </div>
+            <!-- STEP 1: SCAN FRONT -->
+            <div id="wiz-step-1" class="wiz-pane">
+              <div class="wiz-head">
+                <h2>Step 1: Scan Front of Card</h2>
+                <p class="muted">Line up the front of your sports card inside the frame for automatic 2.5×3.5 cropping.</p>
               </div>
 
-              <div class="scan-slot-card" id="back-slot-box">
-                <span class="field-label">2. Back of Card (Auto-OCR)</span>
-                <div class="scan-thumb-box">
-                  <img id="scan-back-img" alt="Back of sports card" hidden />
-                  <div id="back-placeholder" class="scan-thumb-empty">
-                    <span>📊</span>
-                    <small>No Back Photo</small>
-                  </div>
+              <div class="wizard-stage">
+                <video id="wiz-video-1" playsinline muted hidden></video>
+                <img id="scan-front-img" alt="Cropped front of sports card" hidden />
+                <div id="front-placeholder" class="scan-thumb-empty">
+                  <span style="font-size:2.4rem;">🃏</span>
+                  <p style="margin:4px 0 0;">Ready to scan front</p>
                 </div>
-                <div class="scan-slot-btns">
-                  <button id="btn-cam-back" class="action-btn accent small-btn" type="button">📷 Scan Back</button>
-                  <label class="action-btn secondary small-btn file-btn">
-                    Upload
+                <div id="wiz-guide-1" class="card-frame-guide" hidden aria-hidden="true"></div>
+              </div>
+
+              <div class="wiz-actions">
+                <button id="btn-wiz-front-cam" class="action-btn primary full-width" type="button">📷 Scan Front</button>
+                <button id="btn-wiz-front-snap" class="action-btn accent full-width" type="button" hidden>📸 Snap Front Photo</button>
+                <div class="wiz-sub-row">
+                  <label class="pill-btn file-btn">
+                    Upload Front
+                    <input id="file-front-input" type="file" accept="image/*" capture="environment" hidden />
+                  </label>
+                  <button id="btn-wiz-front-retake" class="pill-btn" type="button" hidden>Retake</button>
+                </div>
+                <button id="btn-wiz-to-step2" class="action-btn accent full-width" type="button" hidden>
+                  Next: Scan Back →
+                </button>
+              </div>
+            </div>
+
+            <!-- STEP 2: SCAN BACK -->
+            <div id="wiz-step-2" class="wiz-pane" hidden>
+              <div class="wiz-head">
+                <h2>Step 2: Scan Back of Card</h2>
+                <p class="muted">Flip your card over and snap the stats—we’ll automatically read and verify them.</p>
+              </div>
+
+              <div class="wizard-stage">
+                <video id="wiz-video-2" playsinline muted hidden></video>
+                <img id="scan-back-img" alt="Cropped back of sports card" hidden />
+                <div id="back-placeholder" class="scan-thumb-empty">
+                  <span style="font-size:2.4rem;">📊</span>
+                  <p style="margin:4px 0 0;">Flip card to scan back stats</p>
+                </div>
+                <div id="wiz-guide-2" class="card-frame-guide" hidden aria-hidden="true"></div>
+              </div>
+
+              <p id="ocr-status" class="ocr-status" style="text-align:center;" aria-live="polite"></p>
+
+              <div class="wiz-actions">
+                <button id="btn-wiz-back-cam" class="action-btn accent full-width" type="button">📷 Scan Back</button>
+                <button id="btn-wiz-back-snap" class="action-btn primary full-width" type="button" hidden>📸 Snap Back &amp; Auto-Read</button>
+                <div class="wiz-sub-row">
+                  <button id="btn-wiz-back-to-1" class="pill-btn" type="button">← Back</button>
+                  <label class="pill-btn file-btn">
+                    Upload Back
                     <input id="file-back-input" type="file" accept="image/*" capture="environment" hidden />
                   </label>
                 </div>
               </div>
             </div>
 
-            <!-- Shared Live Camera Viewfinder (opens when scanning Front or Back) -->
-            <div id="live-camera-panel" class="camera-box" hidden style="margin-top:10px;">
-              <video id="camera-video" playsinline muted></video>
-              <div class="card-frame-guide" aria-hidden="true"></div>
-              <div class="camera-overlay-bar">
-                <span id="camera-target-label" class="pill-badge">Scanning Front</span>
-                <button id="btn-capture-frame" class="action-btn accent small-btn" type="button">📸 Snap</button>
-                <button id="btn-close-camera" class="pill-btn" type="button">Cancel</button>
+            <!-- STEP 3: REVIEW & SAVE -->
+            <form id="scan-form" class="wiz-pane" hidden>
+              <div class="wiz-head">
+                <div style="display:flex;justify-content:center;align-items:center;gap:8px;margin-bottom:4px;">
+                  <h2 style="margin:0;">Step 3: Save Card</h2>
+                  <span id="scan-verified-badge" class="pill-badge" hidden>✅ Verified Scan</span>
+                </div>
+                <p id="wiz-step3-msg" class="muted" style="margin:0;">All card art &amp; stats automatically built!</p>
               </div>
-            </div>
 
-            <p id="ocr-status" class="ocr-status" aria-live="polite">
-              Tip: Hold the back of the card flat in bright light for best automatic stat reading.
-            </p>
+              <div id="live-card-preview" class="wiz-card-preview"></div>
 
-            <div class="preset-row">
-              <span class="field-label">Quick Demo Cards (Verified Samples):</span>
-              <div id="preset-buttons" class="preset-chips"></div>
-            </div>
+              <button class="action-btn primary full-width" style="padding:13px;font-size:0.95rem;" type="submit">
+                💾 Save Card to Binder &amp; Battle
+              </button>
+
+              <div class="wiz-sub-row">
+                <button id="btn-wiz-rescan" class="pill-btn" type="button">🔄 Rescan Back</button>
+                <button id="btn-wiz-start-over" class="pill-btn" type="button">Start Over</button>
+              </div>
+
+              <!-- Optional collapsed details only if OCR misread glare -->
+              <details class="wiz-details">
+                <summary>Edit card details / manual fix (optional)</summary>
+                <div class="form-stack" style="margin-top:10px;">
+                  <div class="sport-selector" id="scan-sport-selector" role="radiogroup" aria-label="Select Sport"></div>
+                  <div class="form-grid-2">
+                    <label class="field">
+                      <span>Athlete Name</span>
+                      <input id="input-name" type="text" placeholder="Scanned Athlete" required />
+                    </label>
+                    <label class="field">
+                      <span>Team</span>
+                      <input id="input-team" type="text" placeholder="e.g. Lakers" />
+                    </label>
+                    <label class="field">
+                      <span>Position</span>
+                      <input id="input-pos" type="text" placeholder="e.g. SG / QB" />
+                    </label>
+                    <label class="field">
+                      <span>Card Year</span>
+                      <input id="input-year" type="text" value="2024" />
+                    </label>
+                  </div>
+                  <label class="override-toggle">
+                    <input id="chk-manual-override" type="checkbox" />
+                    <span>Unlock locked stats (marks card Unverified)</span>
+                  </label>
+                  <div id="dynamic-stat-fields" class="form-grid-2"></div>
+                </div>
+              </details>
+            </form>
           </div>
-
-          <form id="scan-form" class="panel-card form-stack">
-            <div class="binder-header" style="margin-bottom:2px;">
-              <h3 style="margin:0;">Auto-Extracted Card Stats</h3>
-              <button id="btn-rescan-back" class="pill-btn" type="button" hidden>🔄 Re-Read Back</button>
-            </div>
-
-            <div class="sport-selector" id="scan-sport-selector" role="radiogroup" aria-label="Select Sport"></div>
-
-            <div class="form-grid-2">
-              <label class="field">
-                <span>Athlete Name</span>
-                <input id="input-name" type="text" placeholder="Auto-filled or enter name" required />
-              </label>
-              <label class="field">
-                <span>Team</span>
-                <input id="input-team" type="text" placeholder="e.g. Lakers" />
-              </label>
-              <label class="field">
-                <span>Position</span>
-                <input id="input-pos" type="text" placeholder="e.g. SG / QB / OF" />
-              </label>
-              <label class="field">
-                <span>Card Year</span>
-                <input id="input-year" type="text" value="2024" />
-              </label>
-            </div>
-
-            <div class="stat-lock-header">
-              <span class="field-label" style="margin:0;">🔒 Locked Stats (Pulled from Back Photo)</span>
-              <label class="override-toggle">
-                <input id="chk-manual-override" type="checkbox" />
-                <span>Unlock manual fix (Unverified)</span>
-              </label>
-            </div>
-
-            <div id="dynamic-stat-fields" class="form-grid-2"></div>
-
-            <div class="live-preview-wrap">
-              <span class="field-label">Live Translated Battle Card</span>
-              <div id="live-card-preview"></div>
-            </div>
-
-            <button class="action-btn primary full-width" type="submit">
-              Save Card to Binder &amp; Use in Battle
-            </button>
-          </form>
         </section>
 
         <!-- TAB 3: BINDER & LINEUP -->

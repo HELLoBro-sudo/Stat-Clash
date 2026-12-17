@@ -306,9 +306,7 @@ function switchTab(tabName) {
     b.classList.toggle('is-active', b.dataset.tab === tabName);
   });
   if (tabName !== 'scan' && activeStream) {
-    stopCamera(activeStream);
-    activeStream = null;
-    $('live-camera-panel').hidden = true;
+    stopScannerCamera();
   }
   if (tabName === 'binder') renderBinder();
 }
@@ -1491,16 +1489,81 @@ function applyParsedStats(text, forceSport = null) {
   return parsed;
 }
 
+let wizardStep = 1;
+
+function stopScannerCamera() {
+  if (activeStream) {
+    stopCamera(activeStream);
+    activeStream = null;
+  }
+  const v1 = $('wiz-video-1');
+  const v2 = $('wiz-video-2');
+  if (v1) v1.hidden = true;
+  if (v2) v2.hidden = true;
+  if ($('wiz-guide-1')) $('wiz-guide-1').hidden = true;
+  if ($('wiz-guide-2')) $('wiz-guide-2').hidden = true;
+  if ($('btn-wiz-front-snap')) $('btn-wiz-front-snap').hidden = true;
+  if ($('btn-wiz-back-snap')) $('btn-wiz-back-snap').hidden = true;
+  if ($('btn-wiz-front-cam')) $('btn-wiz-front-cam').hidden = false;
+  if ($('btn-wiz-back-cam')) $('btn-wiz-back-cam').hidden = false;
+}
+
+function setWizardStep(stepNum) {
+  stopScannerCamera();
+  wizardStep = stepNum;
+  $('wiz-step-1').hidden = stepNum !== 1;
+  $('wiz-step-2').hidden = stepNum !== 2;
+  $('scan-form').hidden = stepNum !== 3;
+
+  document.querySelectorAll('.wiz-step').forEach((el) => {
+    const n = Number(el.dataset.wizStep);
+    el.classList.toggle('is-active', n === stepNum);
+    el.classList.toggle('is-done', n < stepNum);
+  });
+
+  if (stepNum === 3) {
+    updateScanVerificationBadge();
+    updateLiveCardPreview();
+  }
+}
+
+function resetScanWizard() {
+  stopScannerCamera();
+  scanFrontImageUrl = null;
+  scanBackImageUrl = null;
+  scanBackOcrDataUrl = null;
+  scanVerified = false;
+  scanFingerprint = null;
+  manualOverrideUnlocked = false;
+  $('chk-manual-override').checked = false;
+  $('input-name').value = '';
+  $('input-team').value = '';
+  $('input-pos').value = '';
+  $('input-year').value = '2024';
+
+  $('scan-front-img').hidden = true;
+  $('front-placeholder').hidden = false;
+  $('btn-wiz-to-step2').hidden = true;
+  $('btn-wiz-front-retake').hidden = true;
+
+  $('scan-back-img').hidden = true;
+  $('back-placeholder').hidden = false;
+  $('ocr-status').textContent = '';
+
+  renderScanSportSelector();
+  updateScanVerificationBadge();
+  setWizardStep(1);
+}
+
 async function processBackOfCardForStats(source, guideRectNorm = null) {
   try {
-    $('ocr-status').textContent = 'Auto-cropping to 2.5×3.5 card & enhancing for OCR...';
+    $('ocr-status').textContent = 'Auto-cropping to 2.5×3.5 card & reading stats...';
     scanBackImageUrl = await compressImageSource(source, 420, 0.84, guideRectNorm);
     scanBackOcrDataUrl = await preprocessBackForOCR(source, guideRectNorm);
 
     $('back-placeholder').hidden = true;
     $('scan-back-img').src = scanBackImageUrl;
     $('scan-back-img').hidden = false;
-    $('btn-rescan-back').hidden = false;
 
     const text = await runCardOCR(scanBackOcrDataUrl, (msg) => {
       $('ocr-status').textContent = msg;
@@ -1514,23 +1577,23 @@ async function processBackOfCardForStats(source, guideRectNorm = null) {
       scanFingerprint = await computeScanFingerprint(scanBackImageUrl, parsed.rawStats);
       renderScanSportSelector();
       applyParsedStats(text, parsed.sport);
-      updateScanVerificationBadge();
-      $('ocr-status').textContent = `✅ Auto-pulled ${parsed.matchedCount} verified stats from the back of the card (ID ${scanFingerprint}).`;
+      $('wiz-step3-msg').textContent = `✅ Auto-pulled ${parsed.matchedCount} verified stats (ID ${scanFingerprint}).`;
     } else {
       scanVerified = false;
-      updateScanVerificationBadge();
-      $('ocr-status').textContent =
-        'Could not read clear stat numbers from that photo. Try "Scan Back" in brighter light, or unlock manual override below.';
+      $('wiz-step3-msg').textContent =
+        'Back scanned! If any stat was blurred by glare, tap Rescan Back or expand Edit below.';
     }
+    if (!$('input-name').value.trim()) {
+      $('input-name').value = parsed.detectedName || 'Scanned Athlete';
+    }
+    setWizardStep(3);
   } catch (err) {
     $('ocr-status').textContent = err.message;
   }
 }
 
 function renderPresets() {
-  $('preset-buttons').innerHTML = SAMPLE_SCAN_PRESETS.map(
-    (p, idx) => `<button type="button" class="chip-btn" data-preset-idx="${idx}">${p.label}</button>`
-  ).join('');
+  // Streamlined 3-step wizard keeps the Scan page focused strictly on scanning.
 }
 
 // --- Binder Controller ---
@@ -2357,78 +2420,80 @@ function initEvents() {
     switchTab('scan');
   });
 
-  // Front & Back Scanner Camera / Upload Wiring
-  const openScannerCamera = async (targetSide) => {
-    cameraTarget = targetSide;
-    if (activeStream) {
-      stopCamera(activeStream);
-      activeStream = null;
-    }
+  // 3-Step Card Scanner Wizard Wiring
+  const startWizardCamera = async (stepNum) => {
+    stopScannerCamera();
+    const videoEl = stepNum === 1 ? $('wiz-video-1') : $('wiz-video-2');
+    const guideEl = stepNum === 1 ? $('wiz-guide-1') : $('wiz-guide-2');
+    const phEl = stepNum === 1 ? $('front-placeholder') : $('back-placeholder');
+    const imgEl = stepNum === 1 ? $('scan-front-img') : $('scan-back-img');
+    const camBtn = stepNum === 1 ? $('btn-wiz-front-cam') : $('btn-wiz-back-cam');
+    const snapBtn = stepNum === 1 ? $('btn-wiz-front-snap') : $('btn-wiz-back-snap');
+
     try {
-      $('ocr-status').textContent = `Starting camera for ${targetSide} of card...`;
-      $('camera-target-label').textContent = targetSide === 'front' ? 'Scanning Front' : 'Scanning Back (OCR)';
-      $('live-camera-panel').hidden = false;
-      activeStream = await startCamera($('camera-video'));
-      $('ocr-status').textContent =
-        targetSide === 'front'
-          ? 'Center the front of your card and tap 📸 Snap.'
-          : 'Hold the back stat table flat in bright light and tap 📸 Snap to auto-read.';
+      phEl.hidden = true;
+      imgEl.hidden = true;
+      videoEl.hidden = false;
+      guideEl.hidden = false;
+      camBtn.hidden = true;
+      snapBtn.hidden = false;
+      activeStream = await startCamera(videoEl);
     } catch (err) {
-      $('live-camera-panel').hidden = true;
+      stopScannerCamera();
+      phEl.hidden = false;
       $('ocr-status').textContent = err.message;
     }
   };
 
-  $('btn-cam-front').addEventListener('click', () => openScannerCamera('front'));
-  $('btn-cam-back').addEventListener('click', () => openScannerCamera('back'));
-  $('btn-close-camera').addEventListener('click', () => {
-    if (activeStream) {
-      stopCamera(activeStream);
-      activeStream = null;
-    }
-    $('live-camera-panel').hidden = true;
-  });
-
-  $('btn-capture-frame').addEventListener('click', async () => {
-    const videoEl = $('camera-video');
-    const guideEl = document.querySelector('#live-camera-panel .card-frame-guide');
-    const guideRectNorm = getCameraGuideCropRect(videoEl, guideEl);
-    if (cameraTarget === 'front') {
-      scanFrontImageUrl = await compressImageSource(videoEl, 420, 0.84, guideRectNorm);
-      $('front-placeholder').hidden = true;
-      $('scan-front-img').src = scanFrontImageUrl;
-      $('scan-front-img').hidden = false;
-      $('ocr-status').textContent = 'Front cropped to exact 2.5×3.5 card size! Now scan or upload the Back to pull stats.';
-      updateLiveCardPreview();
-    } else {
-      await processBackOfCardForStats(videoEl, guideRectNorm);
-    }
-    stopCamera(activeStream);
-    activeStream = null;
-    $('live-camera-panel').hidden = true;
+  $('btn-wiz-front-cam').addEventListener('click', () => startWizardCamera(1));
+  $('btn-wiz-front-retake').addEventListener('click', () => startWizardCamera(1));
+  $('btn-wiz-front-snap').addEventListener('click', async () => {
+    const videoEl = $('wiz-video-1');
+    const guideRectNorm = getCameraGuideCropRect(videoEl, $('wiz-guide-1'));
+    scanFrontImageUrl = await compressImageSource(videoEl, 420, 0.84, guideRectNorm);
+    stopScannerCamera();
+    $('front-placeholder').hidden = true;
+    $('scan-front-img').src = scanFrontImageUrl;
+    $('scan-front-img').hidden = false;
+    $('btn-wiz-front-cam').hidden = true;
+    $('btn-wiz-front-retake').hidden = false;
+    $('btn-wiz-to-step2').hidden = false;
   });
 
   $('file-front-input').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    scanFrontImageUrl = await compressImageSource(file, 420, 0.82);
+    stopScannerCamera();
+    scanFrontImageUrl = await compressImageSource(file, 420, 0.84);
     $('front-placeholder').hidden = true;
     $('scan-front-img').src = scanFrontImageUrl;
     $('scan-front-img').hidden = false;
-    $('ocr-status').textContent = 'Front photo loaded! Now scan or upload the Back of the card to auto-pull stats.';
-    updateLiveCardPreview();
+    $('btn-wiz-front-cam').hidden = true;
+    $('btn-wiz-front-retake').hidden = false;
+    $('btn-wiz-to-step2').hidden = false;
+  });
+
+  $('btn-wiz-to-step2').addEventListener('click', () => setWizardStep(2));
+  $('btn-wiz-back-to-1').addEventListener('click', () => setWizardStep(1));
+
+  $('btn-wiz-back-cam').addEventListener('click', () => startWizardCamera(2));
+  $('btn-wiz-back-snap').addEventListener('click', async () => {
+    const videoEl = $('wiz-video-2');
+    const guideRectNorm = getCameraGuideCropRect(videoEl, $('wiz-guide-2'));
+    $('btn-wiz-back-snap').disabled = true;
+    await processBackOfCardForStats(videoEl, guideRectNorm);
+    $('btn-wiz-back-snap').disabled = false;
   });
 
   $('file-back-input').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    stopScannerCamera();
     await processBackOfCardForStats(file);
   });
 
-  $('btn-rescan-back').addEventListener('click', async () => {
-    if (!scanBackOcrDataUrl) return;
-    await processBackOfCardForStats(scanBackImageUrl);
-  });
+  $('btn-wiz-rescan').addEventListener('click', () => setWizardStep(2));
+  $('btn-wiz-start-over').addEventListener('click', resetScanWizard);
 
   $('chk-manual-override').addEventListener('change', (e) => {
     manualOverrideUnlocked = e.target.checked;
@@ -2437,27 +2502,6 @@ function initEvents() {
     });
     updateScanVerificationBadge();
     updateLiveCardPreview();
-  });
-
-  // Presets & Sport Selection
-  $('preset-buttons').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-preset-idx]');
-    if (!btn) return;
-    const preset = SAMPLE_SCAN_PRESETS[Number(btn.dataset.presetIdx)];
-    if (!preset) return;
-    scanSport = preset.sport;
-    scanVerified = true;
-    scanFingerprint = 'DEMO-VERIFIED';
-    manualOverrideUnlocked = false;
-    $('chk-manual-override').checked = false;
-    renderScanSportSelector();
-    $('input-name').value = preset.name;
-    $('input-team').value = preset.team;
-    $('input-pos').value = preset.position;
-    $('input-year').value = preset.year;
-    applyParsedStats(preset.statLine, preset.sport);
-    updateScanVerificationBadge();
-    $('ocr-status').textContent = `Loaded verified demo stats for ${preset.name}.`;
   });
 
   $('scan-sport-selector').addEventListener('click', (e) => {
@@ -2476,19 +2520,7 @@ function initEvents() {
     const newCard = collectScanCard();
     roster = addCardToRoster(newCard);
     selectedLineupIds = [newCard.id, ...selectedLineupIds.filter((id) => id !== newCard.id)].slice(0, 4);
-    scanFrontImageUrl = null;
-    scanBackImageUrl = null;
-    scanBackOcrDataUrl = null;
-    scanVerified = false;
-    manualOverrideUnlocked = false;
-    $('chk-manual-override').checked = false;
-    $('scan-front-img').hidden = true;
-    $('front-placeholder').hidden = false;
-    $('scan-back-img').hidden = true;
-    $('back-placeholder').hidden = false;
-    $('btn-rescan-back').hidden = true;
-    updateScanVerificationBadge();
-    $('ocr-status').textContent = `Saved ${newCard.name} to your Binder!`;
+    resetScanWizard();
     switchTab('battle');
     startNewMatch();
   });
