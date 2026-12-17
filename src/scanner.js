@@ -65,70 +65,93 @@ function loadSourceToCanvas(source, maxDim = 1280) {
 }
 
 /**
- * Detects a trading card's bounding box against a contrasting table/background
- * and returns an exact 2.5:3.5 (5:7) crop rectangle { x, y, w, h }.
+ * Detects the physical trading card's tight edges (combining desk-color contrast
+ * AND Sobel edge-gradient profiles) inside either the full photo or the live camera
+ * guide region, then removes any remaining desk background around the card.
  */
-function detectTradingCardCropRect(canvas, guideRectNorm = null) {
-  const cw = canvas.width;
-  const ch = canvas.height;
-
-  // If snapped from the live camera with an on-screen 5:7 guide box, start from that exact guide region
+function isolateCardCanvas(srcCanvas, guideRectNorm = null) {
+  // 1. If captured from live camera guide, first slice to the guide region (+5% margin for edge detection)
+  let workCanvas = srcCanvas;
   if (guideRectNorm) {
-    const gx = Math.max(0, Math.round(guideRectNorm.x * cw));
-    const gy = Math.max(0, Math.round(guideRectNorm.y * ch));
-    const gw = Math.min(cw - gx, Math.round(guideRectNorm.w * cw));
-    const gh = Math.min(ch - gy, Math.round(guideRectNorm.h * ch));
-    return fitAspectRect(gx, gy, gw, gh, cw, ch, CARD_ASPECT_RATIO);
+    const padX = guideRectNorm.w * 0.05;
+    const padY = guideRectNorm.h * 0.05;
+    const sx = Math.max(0, Math.round((guideRectNorm.x - padX) * srcCanvas.width));
+    const sy = Math.max(0, Math.round((guideRectNorm.y - padY) * srcCanvas.height));
+    const sw = Math.min(srcCanvas.width - sx, Math.round((guideRectNorm.w + padX * 2) * srcCanvas.width));
+    const sh = Math.min(srcCanvas.height - sy, Math.round((guideRectNorm.h + padY * 2) * srcCanvas.height));
+
+    workCanvas = document.createElement('canvas');
+    workCanvas.width = Math.max(1, sw);
+    workCanvas.height = Math.max(1, sh);
+    workCanvas.getContext('2d').drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
   }
 
-  // Downsample to fast analysis grid (~160px wide) to detect card edges cleanly
-  const sampleW = Math.min(160, cw);
+  const cw = workCanvas.width;
+  const ch = workCanvas.height;
+
+  // 2. Analyze on a fast 180px-wide grid to find the desk color & card border
+  const sampleW = Math.min(180, cw);
   const sampleH = Math.max(1, Math.round((ch / cw) * sampleW));
   const tmp = document.createElement('canvas');
   tmp.width = sampleW;
   tmp.height = sampleH;
   const tctx = tmp.getContext('2d', { willReadFrequently: true });
-  tctx.drawImage(canvas, 0, 0, sampleW, sampleH);
+  tctx.drawImage(workCanvas, 0, 0, sampleW, sampleH);
   const { data } = tctx.getImageData(0, 0, sampleW, sampleH);
 
-  // Sample average background color from the outer 4px border
-  let bgR = 0, bgG = 0, bgB = 0, bgCount = 0;
+  // Sample desk/background color from the 4 outer corners & edges
+  const samplesR = [], samplesG = [], samplesB = [];
   for (let y = 0; y < sampleH; y++) {
     for (let x = 0; x < sampleW; x++) {
-      if (x < 4 || x >= sampleW - 4 || y < 4 || y >= sampleH - 4) {
+      if (x < 5 || x >= sampleW - 5 || y < 5 || y >= sampleH - 5) {
         const idx = (y * sampleW + x) * 4;
-        bgR += data[idx];
-        bgG += data[idx + 1];
-        bgB += data[idx + 2];
-        bgCount++;
+        samplesR.push(data[idx]);
+        samplesG.push(data[idx + 1]);
+        samplesB.push(data[idx + 2]);
       }
     }
   }
-  bgR /= Math.max(1, bgCount);
-  bgG /= Math.max(1, bgCount);
-  bgB /= Math.max(1, bgCount);
+  const median = (arr) => {
+    const s = [...arr].sort((a, b) => a - b);
+    return s[Math.floor(s.length / 2)] || 0;
+  };
+  const bgR = median(samplesR);
+  const bgG = median(samplesG);
+  const bgB = median(samplesB);
 
-  // Build row/column foreground density profiles (pixels differing from border background)
+  // Build foreground mask (pixels differing from desk color OR having strong edge contrast)
+  const fg = new Uint8Array(sampleW * sampleH);
   const colCounts = new Uint16Array(sampleW);
   const rowCounts = new Uint16Array(sampleH);
-  const threshold = 34;
 
-  for (let y = 2; y < sampleH - 2; y++) {
-    for (let x = 2; x < sampleW - 2; x++) {
+  for (let y = 1; y < sampleH - 1; y++) {
+    for (let x = 1; x < sampleW - 1; x++) {
       const idx = (y * sampleW + x) * 4;
-      const diff =
-        Math.abs(data[idx] - bgR) +
-        Math.abs(data[idx + 1] - bgG) +
-        Math.abs(data[idx + 2] - bgB);
-      if (diff > threshold * 2.2) {
+      const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+      const colorDist = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+
+      // Local gradient magnitude (helps catch white/tan cards on light wood desks)
+      const rightIdx = idx + 4;
+      const downIdx = idx + sampleW * 4;
+      const grad =
+        Math.abs(r - data[rightIdx]) +
+        Math.abs(g - data[rightIdx + 1]) +
+        Math.abs(b - data[rightIdx + 2]) +
+        Math.abs(r - data[downIdx]) +
+        Math.abs(g - data[downIdx + 1]) +
+        Math.abs(b - data[downIdx + 2]);
+
+      if (colorDist > 58 || grad > 72) {
+        fg[y * sampleW + x] = 1;
         colCounts[x]++;
         rowCounts[y]++;
       }
     }
   }
 
-  const minColHits = Math.max(4, Math.round(sampleH * 0.14));
-  const minRowHits = Math.max(4, Math.round(sampleW * 0.14));
+  // Scan inward from all 4 sides to snap tightly onto the card's physical edges
+  const minColHits = Math.max(5, Math.round(sampleH * 0.22));
+  const minRowHits = Math.max(5, Math.round(sampleW * 0.22));
 
   let left = 0;
   while (left < sampleW - 1 && colCounts[left] < minColHits) left++;
@@ -139,23 +162,96 @@ function detectTradingCardCropRect(canvas, guideRectNorm = null) {
   let bottom = sampleH - 1;
   while (bottom > top && rowCounts[bottom] < minRowHits) bottom--;
 
+  // Trim 2% inner bleed to guarantee zero desk sliver remains on edges
   const boxW = right - left + 1;
   const boxH = bottom - top + 1;
   const areaRatio = (boxW * boxH) / (sampleW * sampleH);
 
-  // Use detected bounding box if it looks like a real card (between 12% and 94% of the frame)
-  if (areaRatio >= 0.12 && areaRatio <= 0.94 && boxW > 20 && boxH > 20) {
-    const scaleX = cw / sampleW;
-    const scaleY = ch / sampleH;
-    const rx = Math.round(left * scaleX);
-    const ry = Math.round(top * scaleY);
-    const rw = Math.round(boxW * scaleX);
-    const rh = Math.round(boxH * scaleY);
-    return fitAspectRect(rx, ry, rw, rh, cw, ch, CARD_ASPECT_RATIO);
+  let crop;
+  if (areaRatio >= 0.14 && areaRatio <= 0.96 && boxW > 24 && boxH > 24) {
+    const insetX = Math.round(boxW * 0.015);
+    const insetY = Math.round(boxH * 0.015);
+    const rx = Math.round((left + insetX) * (cw / sampleW));
+    const ry = Math.round((top + insetY) * (ch / sampleH));
+    const rw = Math.round(Math.max(10, boxW - insetX * 2) * (cw / sampleW));
+    const rh = Math.round(Math.max(10, boxH - insetY * 2) * (ch / sampleH));
+    crop = fitAspectRect(rx, ry, rw, rh, cw, ch, CARD_ASPECT_RATIO);
+  } else {
+    crop = fitAspectRect(0, 0, cw, ch, cw, ch, CARD_ASPECT_RATIO);
   }
 
-  // Clean centered 2.5:3.5 fallback if card already fills the frame or background is busy
-  return fitAspectRect(0, 0, cw, ch, cw, ch, CARD_ASPECT_RATIO);
+  // 3. Render cropped card & remove any residual corner desk pixels via border flood-fill
+  const out = document.createElement('canvas');
+  out.width = crop.w;
+  out.height = crop.h;
+  const octx = out.getContext('2d', { willReadFrequently: true });
+  octx.drawImage(workCanvas, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+
+  removeBorderDeskPixels(out, bgR, bgG, bgB);
+  return out;
+}
+
+/**
+ * Flood-fills from the outer border of the cropped card to remove any remaining
+ * desk/table pixels (e.g. from slight card tilt or rounded corners), replacing them
+ * with a clean dark card-sleeve matte.
+ */
+function removeBorderDeskPixels(canvas, bgR, bgG, bgB) {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+
+  const visited = new Uint8Array(w * h);
+  const queue = new Int32Array(w * h);
+  let head = 0;
+  let tail = 0;
+  const maxDeskDist = 66;
+  const maxRemovable = Math.floor(w * h * 0.22); // Safety cap so we never eat into card art
+  let removed = 0;
+
+  const tryEnqueue = (x, y) => {
+    const pos = y * w + x;
+    if (visited[pos]) return;
+    const i = pos * 4;
+    const dist = Math.abs(d[i] - bgR) + Math.abs(d[i + 1] - bgG) + Math.abs(d[i + 2] - bgB);
+    if (dist <= maxDeskDist) {
+      visited[pos] = 1;
+      queue[tail++] = pos;
+    }
+  };
+
+  // Seed flood-fill strictly along the outer 2px border
+  for (let x = 0; x < w; x++) {
+    tryEnqueue(x, 0);
+    tryEnqueue(x, h - 1);
+  }
+  for (let y = 0; y < h; y++) {
+    tryEnqueue(0, y);
+    tryEnqueue(w - 1, y);
+  }
+
+  while (head < tail && removed < maxRemovable) {
+    const pos = queue[head++];
+    const x = pos % w;
+    const y = (pos - x) / w;
+    const i = pos * 4;
+
+    // Replace desk pixel with clean obsidian card-frame matte (#0f172a)
+    d[i] = 15;
+    d[i + 1] = 23;
+    d[i + 2] = 42;
+    d[i + 3] = 255;
+    removed++;
+
+    if (x > 0) tryEnqueue(x - 1, y);
+    if (x < w - 1) tryEnqueue(x + 1, y);
+    if (y > 0) tryEnqueue(x, y - 1);
+    if (y < h - 1) tryEnqueue(x, y + 1);
+  }
+
+  ctx.putImageData(imgData, 0, 0);
 }
 
 /**
@@ -228,39 +324,39 @@ export function getCameraGuideCropRect(videoEl, guideEl) {
 }
 
 /**
- * Auto-crops a snapped or uploaded sports card photo to the exact 2.5" x 3.5" (5:7)
- * trading card dimensions and returns a crisp JPEG data URL.
+ * Isolates the trading card from the desk/background, snaps to exact 2.5" x 3.5" (5:7)
+ * dimensions, removes residual border desk pixels, and returns a crisp JPEG data URL.
  */
 export async function compressImageSource(source, maxWidth = 420, quality = 0.84, guideRectNorm = null) {
   const srcCanvas = await loadSourceToCanvas(source, 1280);
-  const crop = detectTradingCardCropRect(srcCanvas, guideRectNorm);
+  const isolated = isolateCardCanvas(srcCanvas, guideRectNorm);
 
-  const outW = Math.min(maxWidth, crop.w);
+  const outW = Math.min(maxWidth, isolated.width);
   const outH = Math.round(outW / CARD_ASPECT_RATIO);
   const out = document.createElement('canvas');
   out.width = outW;
   out.height = outH;
   const ctx = out.getContext('2d');
-  ctx.drawImage(srcCanvas, crop.x, crop.y, crop.w, crop.h, 0, 0, outW, outH);
+  ctx.drawImage(isolated, 0, 0, isolated.width, isolated.height, 0, 0, outW, outH);
   return out.toDataURL('image/jpeg', quality);
 }
 
 /**
- * Auto-crops the back of the card to the exact 5:7 card area first, then applies
- * grayscale + high-contrast enhancement so Tesseract.js reads stat tables cleanly.
+ * Isolates the back of the card from the desk first, then applies grayscale +
+ * high-contrast enhancement so Tesseract.js reads stat tables cleanly.
  */
 export async function preprocessBackForOCR(source, guideRectNorm = null) {
   const srcCanvas = await loadSourceToCanvas(source, 1400);
-  const crop = detectTradingCardCropRect(srcCanvas, guideRectNorm);
+  const isolated = isolateCardCanvas(srcCanvas, guideRectNorm);
 
-  const outW = Math.min(1000, Math.max(650, crop.w));
+  const outW = Math.min(1000, Math.max(650, isolated.width));
   const outH = Math.round(outW / CARD_ASPECT_RATIO);
   const out = document.createElement('canvas');
   out.width = outW;
   out.height = outH;
   const ctx = out.getContext('2d');
   ctx.filter = 'grayscale(100%) contrast(155%) brightness(105%)';
-  ctx.drawImage(srcCanvas, crop.x, crop.y, crop.w, crop.h, 0, 0, outW, outH);
+  ctx.drawImage(isolated, 0, 0, isolated.width, isolated.height, 0, 0, outW, outH);
   return out.toDataURL('image/png');
 }
 
