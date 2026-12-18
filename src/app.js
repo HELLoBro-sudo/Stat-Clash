@@ -393,6 +393,28 @@ function openCardInspector(card) {
 }
 
 // --- Navigation ---
+let battleHeaderPeekTimer = null;
+
+function setBattleHeaderPeek(show) {
+  document.body.classList.toggle('is-battle-header-peek', Boolean(show));
+  if (battleHeaderPeekTimer) {
+    clearTimeout(battleHeaderPeekTimer);
+    battleHeaderPeekTimer = null;
+  }
+  if (show) {
+    battleHeaderPeekTimer = setTimeout(() => {
+      document.body.classList.remove('is-battle-header-peek');
+    }, 4500);
+  }
+}
+
+function updateBattleFullscreenHeader(inBattleArena) {
+  document.body.classList.toggle('is-battle-fullscreen', Boolean(inBattleArena));
+  if (!inBattleArena) setBattleHeaderPeek(false);
+  const floatBtn = $('btn-floating-menu');
+  if (floatBtn) floatBtn.hidden = !inBattleArena;
+}
+
 function switchTab(tabName) {
   document.querySelectorAll('.tab-panel').forEach((p) => {
     p.classList.toggle('is-active', p.id === `tab-${tabName}`);
@@ -400,6 +422,8 @@ function switchTab(tabName) {
   document.querySelectorAll('.nav-btn').forEach((b) => {
     b.classList.toggle('is-active', b.dataset.tab === tabName);
   });
+  const arenaVisible = tabName === 'battle' && !$('battle-arena-wrapper')?.hidden;
+  updateBattleFullscreenHeader(arenaVisible);
   if (tabName !== 'scan' && activeStream) {
     stopScannerCamera();
   }
@@ -563,12 +587,14 @@ function showStartMenu() {
   renderActiveDeckSelect();
   $('start-menu-screen').hidden = false;
   $('battle-arena-wrapper').hidden = true;
+  updateBattleFullscreenHeader(false);
   switchTab('battle');
 }
 
 function showBattleArena() {
   $('start-menu-screen').hidden = true;
   $('battle-arena-wrapper').hidden = false;
+  updateBattleFullscreenHeader(true);
 }
 
 function startNewMatch() {
@@ -601,6 +627,7 @@ function startNewMatch() {
     cpuAtkBoost: 0,
     cpuShield: 0,
     usedFreshLegs: false,
+    stagedCoachIds: [],
     pendingDiceRoll: null,
     lastDiceRoll: null,
     selectedMoveIdx: 0,
@@ -949,34 +976,40 @@ function renderBattle() {
       : '⚔️ ATTACK!';
   }
 
-  // Render Coach Cards with inline touch-friendly effect pills
+  // Render Coach Cards with Undo/Toggle support + Smart 1-Energy Attack Reserve Guard
   const coachShortTag = {
     timeout: '+35 HP',
     clutch_call: '+30% ATK',
     double_team: '-35% DMG',
     fresh_legs: '+2 ⚡',
   };
+  const staged = battle.stagedCoachIds || [];
+  const minMoveCost = pActive?.moves?.length ? Math.min(...pActive.moves.map((m) => m.cost)) : 1;
+
   $('coach-buttons').innerHTML = COACH_CARDS.map((card) => {
-    const used = card.oncePerMatch && battle.usedFreshLegs;
+    const isStaged = staged.some((s) => s.id === card.id);
+    const used = card.oncePerMatch && battle.usedFreshLegs && !isStaged;
+    // Prevent spending your last Energy on a Coach Card if it would leave you unable to attack
+    const wouldBlockAttack = card.cost > 0 && battle.playerEnergy - card.cost < minMoveCost;
     const disabled =
       battle.over ||
       battle.busy ||
       battle.turn !== 'player' ||
       mustSwitch ||
-      used ||
-      battle.playerEnergy < card.cost;
+      (!isStaged && (used || battle.playerEnergy < card.cost || wouldBlockAttack));
+
     return `
       <button
-        class="coach-btn"
+        class="coach-btn ${isStaged ? 'is-staged' : ''}"
         data-coach-id="${card.id}"
         ${disabled ? 'disabled' : ''}
         type="button"
-        title="${escapeHtml(card.desc)}"
+        title="${escapeHtml(isStaged ? `Tap to remove ${card.name} & refund ${card.cost}⚡` : wouldBlockAttack ? 'Need at least 2⚡ so you can still attack' : card.desc)}"
       >
         <span>${card.icon}</span>
         <strong>${escapeHtml(card.name)}</strong>
-        <span class="coach-effect-tag">${coachShortTag[card.id] || ''}</span>
-        <span class="move-cost">${card.cost}⚡</span>
+        <span class="coach-effect-tag">${isStaged ? '✕ Remove' : coachShortTag[card.id] || ''}</span>
+        <span class="move-cost">${isStaged ? 'ACTIVE' : `${card.cost}⚡`}</span>
       </button>
     `;
   }).join('');
@@ -1213,6 +1246,14 @@ function executePlayerMove(moveIdx, diceRoll) {
   battle.playerAtkBoost = 0;
   battle.cpuShield = 0;
 
+  // Commit any staged Coach Cards to Friend right before executing the attack
+  if (friendMode && friendClient?.isConnected && battle.stagedCoachIds?.length) {
+    for (const s of battle.stagedCoachIds) {
+      friendClient.send({ type: 'ACTION_COACH', coachId: s.id });
+    }
+  }
+  battle.stagedCoachIds = [];
+
   if (friendMode && friendClient?.isConnected) {
     friendClient.send({ type: 'ACTION_ATTACK', moveIdx, diceRoll, result });
   }
@@ -1300,31 +1341,71 @@ function handlePlayerMove(moveIdx) {
 function handleCoachCard(coachId) {
   const card = COACH_CARDS.find((c) => c.id === coachId);
   const pActive = getActive('player');
-  if (!card || battle.playerEnergy < card.cost) return;
+  if (!card || !pActive) return;
+
+  if (!battle.stagedCoachIds) battle.stagedCoachIds = [];
+  const existingIdx = battle.stagedCoachIds.findIndex((s) => s.id === coachId);
+
+  // Toggle OFF (Remove / Undo) if already staged this turn!
+  if (existingIdx !== -1) {
+    const entry = battle.stagedCoachIds[existingIdx];
+    // Prevent undoing Fresh Legs if its bonus energy was already spent on another card
+    if (card.effect === 'energy' && battle.playerEnergy < entry.energyDelta) {
+      battle.log = `Remove other Coach Cards first before undoing Fresh Legs.`;
+      renderBattle();
+      return;
+    }
+    battle.stagedCoachIds.splice(existingIdx, 1);
+    battle.playerEnergy = Math.min(5, battle.playerEnergy + card.cost);
+    if (card.effect === 'heal') {
+      pActive.currentHp = Math.max(1, pActive.currentHp - entry.healed);
+    } else if (card.effect === 'boost_atk') {
+      battle.playerAtkBoost = Math.max(0, +(battle.playerAtkBoost - card.value).toFixed(4));
+    } else if (card.effect === 'shield') {
+      battle.playerShield = Math.max(0, +(battle.playerShield - entry.shieldDelta).toFixed(4));
+    } else if (card.effect === 'energy') {
+      battle.usedFreshLegs = false;
+      battle.playerEnergy = Math.max(0, battle.playerEnergy - entry.energyDelta);
+    }
+    triggerHaptic(10);
+    battle.log = `↩️ Removed ${card.name} & refunded ${card.cost}⚡.`;
+    renderBattle();
+    return;
+  }
+
+  // Guard: never spend Energy on a Coach Card if it leaves < 1 Energy to attack
+  const minMoveCost = pActive.moves?.length ? Math.min(...pActive.moves.map((m) => m.cost)) : 1;
+  if (card.cost > 0 && battle.playerEnergy - card.cost < minMoveCost) return;
+  if (battle.playerEnergy < card.cost) return;
 
   battle.playerEnergy -= card.cost;
   triggerHaptic(15);
+
+  const stagedEntry = { id: card.id, healed: 0, shieldDelta: 0, energyDelta: 0 };
   if (card.effect === 'heal') {
     const before = pActive.currentHp;
     pActive.currentHp = Math.min(pActive.stats.maxHp, pActive.currentHp + card.value);
-    const healed = pActive.currentHp - before;
-    battle.log = `⏱️ Timeout! ${pActive.name} recovered ${healed} HP.`;
-    spawnFloatingText('player-active-slot', `+${healed} HP`, true);
+    stagedEntry.healed = pActive.currentHp - before;
+    battle.log = `⏱️ Timeout staged! +${stagedEntry.healed} HP (tap again to remove).`;
+    spawnFloatingText('player-active-slot', `+${stagedEntry.healed} HP`, true);
   } else if (card.effect === 'boost_atk') {
-    battle.playerAtkBoost += card.value; // Stack cleanly with Coach / Locker Room boosts!
-    battle.log = `🔥 Clutch Play! Next attack boosted (+${Math.round(battle.playerAtkBoost * 100)}% total ATK).`;
+    battle.playerAtkBoost = +(battle.playerAtkBoost + card.value).toFixed(4);
+    battle.log = `🔥 Clutch Play staged! +${Math.round(battle.playerAtkBoost * 100)}% total ATK (tap again to remove).`;
   } else if (card.effect === 'shield') {
-    battle.playerShield = Math.min(0.6, battle.playerShield + card.value);
-    battle.log = `🛡️ Double Team! Incoming damage reduced by ${Math.round(battle.playerShield * 100)}% next turn.`;
+    const before = battle.playerShield;
+    battle.playerShield = Math.min(0.6, +(battle.playerShield + card.value).toFixed(4));
+    stagedEntry.shieldDelta = +(battle.playerShield - before).toFixed(4);
+    battle.log = `🛡️ Double Team staged! -${Math.round(battle.playerShield * 100)}% incoming DMG (tap again to remove).`;
   } else if (card.effect === 'energy') {
+    const before = battle.playerEnergy;
     battle.usedFreshLegs = true;
     battle.playerEnergy = Math.min(5, battle.playerEnergy + card.value);
-    battle.log = `⚡ Fresh Legs! Gained +2 Energy.`;
-    spawnFloatingText('player-active-slot', '+2 ⚡', true);
+    stagedEntry.energyDelta = battle.playerEnergy - before;
+    battle.log = `⚡ Fresh Legs staged! +${stagedEntry.energyDelta} ⚡ (tap again to remove).`;
+    spawnFloatingText('player-active-slot', `+${stagedEntry.energyDelta} ⚡`, true);
   }
-  if (friendMode && friendClient?.isConnected) {
-    friendClient.send({ type: 'ACTION_COACH', coachId });
-  }
+
+  battle.stagedCoachIds.push(stagedEntry);
   renderBattle();
 }
 
@@ -1454,6 +1535,12 @@ function openGraveyardModal() {
 
 function endPlayerTurn() {
   if (battle.over) return;
+  if (friendMode && friendClient?.isConnected && battle.stagedCoachIds?.length) {
+    for (const s of battle.stagedCoachIds) {
+      friendClient.send({ type: 'ACTION_COACH', coachId: s.id });
+    }
+  }
+  battle.stagedCoachIds = [];
   battle.turn = 'cpu';
   battle.busy = true;
   resetTurnTimer();
@@ -2127,6 +2214,7 @@ function finalizeFriendBattleStart(firstPlayerRole, outcomeLabel = '🪙') {
     cpuAtkBoost: 0,
     cpuShield: 0,
     usedFreshLegs: false,
+    stagedCoachIds: [],
     pendingDiceRoll: null,
     lastDiceRoll: null,
     selectedMoveIdx: 0,
@@ -2506,9 +2594,52 @@ function initEvents() {
     card.style.setProperty('--ry', '0deg');
   });
 
-  // Top-Right Hamburger Menu
+  // Top-Right Hamburger Menu & Floating Battle Menu Pill
   $('btn-hamburger').addEventListener('click', () => {
     $('nav-menu-dialog').showModal();
+  });
+  $('btn-floating-menu')?.addEventListener('click', () => {
+    $('nav-menu-dialog').showModal();
+  });
+
+  // Reveal auto-hidden Battle Header on downward pull/scroll gesture
+  let pullStartY = null;
+  const playmatEl = document.querySelector('.playmat-board');
+  const mainEl = document.querySelector('.main-content');
+  const handleBattleScroll = (el) => {
+    if (!document.body.classList.contains('is-battle-fullscreen')) return;
+    if (el.scrollTop >= 28) {
+      setBattleHeaderPeek(true);
+    }
+  };
+  playmatEl?.addEventListener('scroll', () => handleBattleScroll(playmatEl), { passive: true });
+  mainEl?.addEventListener('scroll', () => handleBattleScroll(mainEl), { passive: true });
+
+  document.addEventListener(
+    'touchstart',
+    (e) => {
+      if (!document.body.classList.contains('is-battle-fullscreen')) return;
+      pullStartY = e.touches?.[0]?.clientY ?? null;
+    },
+    { passive: true }
+  );
+  document.addEventListener(
+    'touchmove',
+    (e) => {
+      if (pullStartY === null || !document.body.classList.contains('is-battle-fullscreen')) return;
+      const dy = (e.touches?.[0]?.clientY ?? pullStartY) - pullStartY;
+      if (dy > 42) {
+        setBattleHeaderPeek(true);
+        pullStartY = null;
+      } else if (dy < -36) {
+        setBattleHeaderPeek(false);
+        pullStartY = null;
+      }
+    },
+    { passive: true }
+  );
+  document.addEventListener('touchend', () => {
+    pullStartY = null;
   });
   $('btn-close-nav-menu').addEventListener('click', closeNavMenu);
   $('nav-menu-dialog').addEventListener('click', (e) => {
