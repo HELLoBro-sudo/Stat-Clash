@@ -41,6 +41,11 @@
             </div>
 
             <div class="menu-actions">
+              <label class="menu-deck-picker">
+                <span>🗂️ Active Battle Deck</span>
+                <select id="select-active-deck" aria-label="Choose your 20-card battle deck"></select>
+              </label>
+
               <button id="btn-menu-local" class="action-btn primary menu-big-btn" type="button">
                 <span>🤖 Start Local Match (vs CPU)</span>
                 <small>Solo 20-card battle with opening coin flip</small>
@@ -75,8 +80,9 @@
             </div>
 
             <div class="menu-quick-links">
-              <button id="btn-menu-scan" class="pill-btn" type="button">📷 Scan a Card</button>
-              <button id="btn-menu-binder" class="pill-btn" type="button">🃏 Open Binder</button>
+              <button id="btn-menu-scan" class="pill-btn" type="button">📷 Scan</button>
+              <button id="btn-menu-decks" class="pill-btn" type="button">🗂️ My Decks</button>
+              <button id="btn-menu-binder" class="pill-btn" type="button">🃏 Binder</button>
             </div>
           </div>
 
@@ -360,6 +366,42 @@
           <div id="binder-grid" class="binder-grid"></div>
         </section>
 
+        <!-- TAB 3B: CUSTOM 20-CARD DECK BUILDER -->
+        <section id="tab-decks" class="tab-panel" aria-label="Deck Builder">
+          <div class="panel-card">
+            <div class="binder-header" style="margin-bottom:8px;">
+              <div>
+                <h2>Custom 20-Card Decks</h2>
+                <p class="muted" style="margin-bottom:0;">Curate different 20-card decks from your scanned binder for different playstyles.</p>
+              </div>
+              <button id="btn-new-deck" class="action-btn primary small-btn" type="button">+ New Deck</button>
+            </div>
+            <div id="saved-decks-list" class="saved-decks-list"></div>
+          </div>
+
+          <div id="deck-editor-panel" class="panel-card form-stack" hidden>
+            <div class="binder-header" style="margin-bottom:2px;">
+              <h3 id="deck-editor-title" style="margin:0;">Create 20-Card Deck</h3>
+              <span id="deck-editor-count" class="pill-badge">0 / 20 Cards</span>
+            </div>
+
+            <div class="inline-parse">
+              <input id="input-deck-name" class="friend-code-input" style="text-transform:none;letter-spacing:normal;font-family:inherit;" type="text" maxlength="32" placeholder="Deck name (e.g. Fast Break Hoops)" />
+              <button id="btn-autofill-deck" class="pill-btn" type="button" title="Fill remaining slots randomly from your binder">⚡ Fill 20</button>
+            </div>
+
+            <div id="deck-editor-filters" class="filter-chips"></div>
+            <p id="deck-editor-status" class="ocr-status" style="margin:0;"></p>
+
+            <div class="scanner-actions">
+              <button id="btn-save-deck" class="action-btn primary" style="flex:1;" type="button">💾 Save 20-Card Deck</button>
+              <button id="btn-cancel-deck" class="action-btn secondary" type="button">Cancel</button>
+            </div>
+
+            <div id="deck-editor-grid" class="binder-grid"></div>
+          </div>
+        </section>
+
         <!-- TAB 4: RULES & TYPE WHEEL -->
         <section id="tab-rules" class="tab-panel" aria-label="Game Rules">
           <div class="panel-card">
@@ -400,6 +442,7 @@
         <button id="btn-home-menu" class="drawer-item" type="button">🏠 Start Menu</button>
         <button class="drawer-item nav-btn is-active" data-tab="battle" type="button">⚔️ Battle Arena</button>
         <button class="drawer-item nav-btn" data-tab="scan" type="button">📷 Scan Sports Card</button>
+        <button class="drawer-item nav-btn" data-tab="decks" type="button">🗂️ Custom Decks (20-Card)</button>
         <button class="drawer-item nav-btn" data-tab="binder" type="button">🃏 Card Binder</button>
         <button class="drawer-item nav-btn" data-tab="rules" type="button">📘 Rules &amp; Type Wheel</button>
         <button id="btn-drawer-tutorial" class="drawer-item" type="button">🎓 Tutorial Mode</button>

@@ -4,6 +4,8 @@
 import { translateStatsToCard } from './engine.js';
 
 const STORAGE_KEY = 'stat_clash_roster_v3';
+const DECKS_STORAGE_KEY = 'stat_clash_decks_v1';
+const ACTIVE_DECK_KEY = 'stat_clash_active_deck_v1';
 
 function makeCardArt({ number, accent, bg1, bg2, icon, initials, tag = 'STARTER DECK' }) {
   const svg = `
@@ -326,4 +328,56 @@ export function mergeImportedCards(importedCards) {
   const merged = [...added, ...existing];
   saveRoster(merged);
   return { merged, addedCount: added.length };
+}
+
+/**
+ * Custom 20-Card Deck Persistence
+ */
+export function loadCustomDecks() {
+  try {
+    const raw = localStorage.getItem(DECKS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomDecks(decks) {
+  try {
+    localStorage.setItem(DECKS_STORAGE_KEY, JSON.stringify(decks));
+  } catch {}
+}
+
+export function upsertCustomDeck(deck) {
+  const decks = loadCustomDecks();
+  const idx = decks.findIndex((d) => d.id === deck.id);
+  if (idx >= 0) decks[idx] = deck;
+  else decks.unshift(deck);
+  saveCustomDecks(decks);
+  return decks;
+}
+
+export function deleteCustomDeck(deckId) {
+  const decks = loadCustomDecks().filter((d) => d.id !== deckId);
+  saveCustomDecks(decks);
+  if (getActiveDeckId() === deckId) {
+    setActiveDeckId('random');
+  }
+  return decks;
+}
+
+export function getActiveDeckId() {
+  try {
+    return localStorage.getItem(ACTIVE_DECK_KEY) || 'random';
+  } catch {
+    return 'random';
+  }
+}
+
+export function setActiveDeckId(deckId) {
+  try {
+    localStorage.setItem(ACTIVE_DECK_KEY, deckId || 'random');
+  } catch {}
 }

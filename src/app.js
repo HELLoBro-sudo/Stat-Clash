@@ -25,6 +25,11 @@ import {
   awardXpToCards,
   exportBinderFile,
   mergeImportedCards,
+  loadCustomDecks,
+  upsertCustomDeck,
+  deleteCustomDeck,
+  getActiveDeckId,
+  setActiveDeckId,
 } from './cards.js';
 import {
   compressImageSource,
@@ -115,8 +120,15 @@ function playDiceSfx(type, face = 1) {
 
 // --- App State ---
 let roster = loadRoster();
+let customDecks = loadCustomDecks();
+let activeDeckId = getActiveDeckId();
 let selectedLineupIds = [];
 let binderFilter = 'all';
+
+// Deck Editor State
+let editingDeckId = null;
+let editingDeckCardIds = [];
+let deckEditorFilter = 'all';
 
 // Scanner State
 let scanSport = 'basketball';
@@ -336,6 +348,7 @@ function switchTab(tabName) {
     stopScannerCamera();
   }
   if (tabName === 'binder') renderBinder();
+  if (tabName === 'decks') renderDecksTab();
 }
 
 // --- Battle Engine Controller ---
@@ -444,13 +457,32 @@ function buildTwentyCardDeck(preferredIds, pool) {
   for (const s of [...DEFAULT_STARTER_DECK, ...DEFAULT_COACH_CARDS]) {
     if (!idsInPool.has(s.id)) fullPool.push(s);
   }
-  const athletes = fullPool.filter((c) => c.cardType !== 'coach');
-  const coaches = fullPool.filter((c) => c.cardType === 'coach');
+
+  // If the user selected a saved Custom 20-Card Deck, build strictly from that deck!
+  const activeDeck = activeDeckId && activeDeckId !== 'random'
+    ? customDecks.find((d) => d.id === activeDeckId)
+    : null;
+
+  let sourcePool = fullPool;
+  if (activeDeck && Array.isArray(activeDeck.cardIds) && activeDeck.cardIds.length >= 4) {
+    const picked = activeDeck.cardIds
+      .map((id) => fullPool.find((c) => c.id === id))
+      .filter(Boolean);
+    if (picked.filter((c) => c.cardType !== 'coach').length >= 4) {
+      // Pad to 20 only if the custom deck has fewer than 20 cards
+      const pickedSet = new Set(picked.map((c) => c.id));
+      const pad = shuffleCards(fullPool.filter((c) => !pickedSet.has(c.id)));
+      sourcePool = [...picked, ...pad].slice(0, DECK_SIZE);
+    }
+  }
+
+  const athletes = sourcePool.filter((c) => c.cardType !== 'coach');
+  const coaches = sourcePool.filter((c) => c.cardType === 'coach');
 
   // Ensure opening 4 cards on the field (1 Active + 3 Bench) are always playable Athletes,
   // while Coach Trading Cards are shuffled into the remaining 16-card Draw Deck!
   let opening4;
-  if (preferredIds && preferredIds.length > 0) {
+  if (!activeDeck && preferredIds && preferredIds.length > 0) {
     const prefAthletes = preferredIds
       .map((id) => athletes.find((c) => c.id === id))
       .filter(Boolean);
@@ -472,6 +504,7 @@ function buildTwentyCardDeck(preferredIds, pool) {
 
 function showStartMenu() {
   stopTurnTimer();
+  renderActiveDeckSelect();
   $('start-menu-screen').hidden = false;
   $('battle-arena-wrapper').hidden = true;
   switchTab('battle');
@@ -1666,6 +1699,97 @@ function renderPresets() {
   // Streamlined 3-step wizard keeps the Scan page focused strictly on scanning.
 }
 
+// --- Custom 20-Card Deck Builder Controller ---
+function renderActiveDeckSelect() {
+  const sel = $('select-active-deck');
+  if (!sel) return;
+  const opts = [
+    `<option value="random" ${activeDeckId === 'random' ? 'selected' : ''}>🎲 Random 20 from Binder</option>`,
+    ...customDecks.map(
+      (d) =>
+        `<option value="${escapeHtml(d.id)}" ${activeDeckId === d.id ? 'selected' : ''}>🗂️ ${escapeHtml(d.name)} (${d.cardIds.length}/20)</option>`
+    ),
+  ];
+  sel.innerHTML = opts.join('');
+}
+
+function renderDecksTab() {
+  renderActiveDeckSelect();
+  const listEl = $('saved-decks-list');
+  const rows = [
+    `<div class="deck-row-card ${activeDeckId === 'random' ? 'is-active' : ''}">
+      <div class="deck-row-info">
+        <strong>🎲 Random 20 from Binder</strong>
+        <span>Pure random shuffle from all ${roster.length} cards</span>
+      </div>
+      <div class="deck-row-actions">
+        <button class="pill-btn" data-use-deck="random" type="button">${activeDeckId === 'random' ? '✅ Active' : 'Use'}</button>
+      </div>
+    </div>`,
+    ...customDecks.map((deck) => {
+      const isAct = activeDeckId === deck.id;
+      const coachCount = deck.cardIds.filter((id) => roster.find((c) => c.id === id)?.cardType === 'coach').length;
+      return `
+        <div class="deck-row-card ${isAct ? 'is-active' : ''}">
+          <div class="deck-row-info">
+            <strong>🗂️ ${escapeHtml(deck.name)}</strong>
+            <span>${deck.cardIds.length} / 20 cards${coachCount > 0 ? ` • ${coachCount} Coach` : ''}</span>
+          </div>
+          <div class="deck-row-actions">
+            <button class="pill-btn" data-use-deck="${escapeHtml(deck.id)}" type="button">${isAct ? '✅ Active' : 'Use'}</button>
+            <button class="pill-btn" data-edit-deck="${escapeHtml(deck.id)}" type="button">Edit</button>
+            <button class="pill-btn" data-del-deck="${escapeHtml(deck.id)}" type="button" aria-label="Delete deck">🗑️</button>
+          </div>
+        </div>
+      `;
+    }),
+  ];
+  listEl.innerHTML = rows.join('');
+}
+
+function openDeckEditor(deck = null) {
+  editingDeckId = deck ? deck.id : `deck_${Date.now()}`;
+  editingDeckCardIds = deck ? [...deck.cardIds] : [];
+  deckEditorFilter = 'all';
+  $('deck-editor-title').textContent = deck ? `Edit "${deck.name}"` : 'Create 20-Card Deck';
+  $('input-deck-name').value = deck ? deck.name : '';
+  $('deck-editor-status').textContent = 'Tap up to 20 cards below to add them to this deck (minimum 4 Athletes).';
+  $('deck-editor-panel').hidden = false;
+  renderDeckEditorGrid();
+}
+
+function renderDeckEditorGrid() {
+  const filters = ['all', ...Object.keys(SPORTS), 'coach'];
+  $('deck-editor-filters').innerHTML = filters
+    .map((f) => {
+      const label =
+        f === 'all' ? 'All' : f === 'coach' ? '📋 Coaches' : `${SPORTS[f].icon} ${SPORTS[f].name}`;
+      return `<button type="button" class="chip-btn ${deckEditorFilter === f ? 'is-active' : ''}" data-deck-filter="${f}">${label}</button>`;
+    })
+    .join('');
+
+  $('deck-editor-count').textContent = `${editingDeckCardIds.length} / 20 Cards`;
+
+  const visible =
+    deckEditorFilter === 'all'
+      ? roster
+      : deckEditorFilter === 'coach'
+      ? roster.filter((c) => c.cardType === 'coach')
+      : roster.filter((c) => c.cardType !== 'coach' && c.sport === deckEditorFilter);
+
+  $('deck-editor-grid').innerHTML = visible
+    .map((card) => {
+      const inDeck = editingDeckCardIds.includes(card.id);
+      return `
+        <div class="binder-card-wrap ${inDeck ? 'is-selected' : ''}" data-deck-pick-id="${card.id}">
+          ${inDeck ? `<span class="lineup-tag">IN DECK</span>` : ''}
+          ${renderCardMarkup(card, { showHp: false })}
+        </div>
+      `;
+    })
+    .join('');
+}
+
 // --- Binder Controller ---
 function renderBinder() {
   $('starter-lineup-presets').innerHTML = DEFAULT_LINEUP_PRESETS.map(
@@ -2322,7 +2446,91 @@ function initEvents() {
   });
 
   $('btn-menu-scan').addEventListener('click', () => switchTab('scan'));
+  $('btn-menu-decks').addEventListener('click', () => switchTab('decks'));
   $('btn-menu-binder').addEventListener('click', () => switchTab('binder'));
+
+  $('select-active-deck').addEventListener('change', (e) => {
+    activeDeckId = e.target.value;
+    setActiveDeckId(activeDeckId);
+  });
+
+  // Custom Deck Builder Events
+  $('btn-new-deck').addEventListener('click', () => openDeckEditor(null));
+  $('btn-cancel-deck').addEventListener('click', () => {
+    $('deck-editor-panel').hidden = true;
+  });
+
+  $('saved-decks-list').addEventListener('click', (e) => {
+    const useBtn = e.target.closest('[data-use-deck]');
+    if (useBtn) {
+      activeDeckId = useBtn.dataset.useDeck;
+      setActiveDeckId(activeDeckId);
+      renderDecksTab();
+      return;
+    }
+    const editBtn = e.target.closest('[data-edit-deck]');
+    if (editBtn) {
+      const deck = customDecks.find((d) => d.id === editBtn.dataset.editDeck);
+      if (deck) openDeckEditor(deck);
+      return;
+    }
+    const delBtn = e.target.closest('[data-del-deck]');
+    if (delBtn) {
+      customDecks = deleteCustomDeck(delBtn.dataset.delDeck);
+      activeDeckId = getActiveDeckId();
+      renderDecksTab();
+    }
+  });
+
+  $('deck-editor-filters').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-deck-filter]');
+    if (!btn) return;
+    deckEditorFilter = btn.dataset.deckFilter;
+    renderDeckEditorGrid();
+  });
+
+  $('deck-editor-grid').addEventListener('click', (e) => {
+    const wrap = e.target.closest('[data-deck-pick-id]');
+    if (!wrap) return;
+    const id = wrap.dataset.deckPickId;
+    if (editingDeckCardIds.includes(id)) {
+      editingDeckCardIds = editingDeckCardIds.filter((x) => x !== id);
+    } else if (editingDeckCardIds.length < DECK_SIZE) {
+      editingDeckCardIds = [...editingDeckCardIds, id];
+    } else {
+      $('deck-editor-status').textContent = 'Deck is full (20 / 20 cards). Tap a selected card to remove it first.';
+    }
+    renderDeckEditorGrid();
+  });
+
+  $('btn-autofill-deck').addEventListener('click', () => {
+    const set = new Set(editingDeckCardIds);
+    const remaining = shuffleCards(roster.filter((c) => !set.has(c.id)));
+    const needed = Math.max(0, DECK_SIZE - editingDeckCardIds.length);
+    editingDeckCardIds = [...editingDeckCardIds, ...remaining.slice(0, needed).map((c) => c.id)];
+    $('deck-editor-status').textContent = `Auto-filled deck to ${editingDeckCardIds.length} / 20 cards!`;
+    renderDeckEditorGrid();
+  });
+
+  $('btn-save-deck').addEventListener('click', () => {
+    const name = $('input-deck-name').value.trim() || `Deck #${customDecks.length + 1}`;
+    const athleteCount = editingDeckCardIds.filter(
+      (id) => roster.find((c) => c.id === id)?.cardType !== 'coach'
+    ).length;
+    if (athleteCount < 4) {
+      $('deck-editor-status').textContent = 'Include at least 4 Athlete cards so you have an Active + 3 Bench.';
+      return;
+    }
+    customDecks = upsertCustomDeck({
+      id: editingDeckId,
+      name,
+      cardIds: editingDeckCardIds.slice(0, DECK_SIZE),
+    });
+    activeDeckId = editingDeckId;
+    setActiveDeckId(activeDeckId);
+    $('deck-editor-panel').hidden = true;
+    renderDecksTab();
+  });
 
   $('btn-new-match').addEventListener('click', () => {
     closeNavMenu();
