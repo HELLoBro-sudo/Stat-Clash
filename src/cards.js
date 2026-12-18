@@ -57,6 +57,50 @@ function buildDeckCard(spec, tag = 'STARTER DECK') {
   });
 }
 
+export function createCoachTradingCard({ id, name, sport = 'basketball', team = 'Head Coach', year = '2024', imageUrl = null }) {
+  const initials = (name || 'HC')
+    .split(' ')
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+  return {
+    id: id || `coach_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    cardType: 'coach',
+    name: name || 'Head Coach',
+    sport,
+    team,
+    position: 'COACH',
+    year,
+    rarity: 'Coach Assist',
+    ovr: 99,
+    level: 1,
+    xp: 0,
+    stats: { maxHp: 0, atk: 0, def: 0, spd: 0 },
+    moves: [],
+    benchPassive: { name: '2× Coaching Assist', desc: 'Instant +50% Attack & +2 Energy when drawn!' },
+    imageUrl:
+      imageUrl ||
+      makeCardArt({
+        number: 'HC',
+        accent: '#facc15',
+        bg1: '#422006',
+        bg2: '#0f172a',
+        icon: '📋',
+        initials,
+        tag: 'COACH CARD',
+      }),
+  };
+}
+
+/**
+ * Default Starter Coach Trading Cards (mixed into your 20-card deck pool!).
+ */
+export const DEFAULT_COACH_CARDS = [
+  createCoachTradingCard({ id: 'starter_coach_1', name: 'Coach Marcus Bell', sport: 'basketball', team: 'Championship Staff', year: '2024' }),
+  createCoachTradingCard({ id: 'starter_coach_2', name: 'Coach Dana Vance', sport: 'football', team: 'Hall of Fame Staff', year: '2024' }),
+];
+
 /**
  * Full 20-Card Default Player Starter Deck (5 per sport).
  */
@@ -178,17 +222,26 @@ export function loadRoster() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      saveRoster(DEFAULT_STARTER_DECK);
-      return [...DEFAULT_STARTER_DECK];
+      const initial = [...DEFAULT_STARTER_DECK, ...DEFAULT_COACH_CARDS];
+      saveRoster(initial);
+      return initial;
     }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length < 4) {
-      saveRoster(DEFAULT_STARTER_DECK);
-      return [...DEFAULT_STARTER_DECK];
+      const initial = [...DEFAULT_STARTER_DECK, ...DEFAULT_COACH_CARDS];
+      saveRoster(initial);
+      return initial;
+    }
+    // Ensure default coach cards are available in existing rosters
+    const hasCoach = parsed.some((c) => c.cardType === 'coach');
+    if (!hasCoach) {
+      const merged = [...parsed, ...DEFAULT_COACH_CARDS];
+      saveRoster(merged);
+      return merged;
     }
     return parsed;
   } catch {
-    return [...DEFAULT_STARTER_DECK];
+    return [...DEFAULT_STARTER_DECK, ...DEFAULT_COACH_CARDS];
   }
 }
 

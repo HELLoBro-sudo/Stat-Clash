@@ -82,6 +82,7 @@ export function sanitizeRemoteCard(card) {
 
   return {
     id: cleanText(card.id, 48, `remote_${Math.random().toString(36).slice(2, 8)}`),
+    cardType: card.cardType === 'coach' ? 'coach' : 'athlete',
     name: cleanText(card.name, 36, 'Friend Athlete'),
     sport,
     team: cleanText(card.team, 28, 'Rival'),

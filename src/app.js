@@ -14,9 +14,11 @@ import {
 } from './engine.js';
 import {
   DEFAULT_STARTER_DECK,
+  DEFAULT_COACH_CARDS,
   DEFAULT_LINEUP_PRESETS,
   OPPONENT_DECK,
   SAMPLE_SCAN_PRESETS,
+  createCoachTradingCard,
   loadRoster,
   addCardToRoster,
   ensureStarterDeckInRoster,
@@ -118,6 +120,7 @@ let binderFilter = 'all';
 
 // Scanner State
 let scanSport = 'basketball';
+let scanCardType = 'athlete'; // 'athlete' | 'coach'
 let scanFrontImageUrl = null;
 let scanBackImageUrl = null;
 let scanBackOcrDataUrl = null;
@@ -233,6 +236,30 @@ function cloneForBattle(card) {
 }
 
 function renderCardMarkup(card, { showHp = true, currentHp = null, badgeText = null, clickableInspect = false } = {}) {
+  if (card.cardType === 'coach') {
+    const artHtml = card.imageUrl
+      ? `<img src="${card.imageUrl}" alt="${escapeHtml(card.name)}" />`
+      : `<span class="card-art-fallback" aria-hidden="true">📋</span>`;
+    return `
+      <article class="athlete-card" style="--sport-color: #facc15;">
+        <div class="card-art-frame">
+          ${artHtml}
+          <div class="card-art-overlay-top">
+            <span class="sport-tag">📋 Coach Card</span>
+            <span class="ovr-badge">2× ASSIST</span>
+          </div>
+          <div class="card-art-overlay-bottom">
+            <h4>${escapeHtml(card.name)}</h4>
+            <div class="card-sub">${escapeHtml(card.team)} • Instant +50% ATK &amp; +2 ⚡</div>
+          </div>
+        </div>
+        <div class="stat-pills" style="grid-template-columns:1fr;">
+          <div class="stat-pill"><span>ON DRAW FROM DECK</span><strong>🔥 Instant 2× Coaching Assist</strong></div>
+        </div>
+      </article>
+    `;
+  }
+
   const sportDef = SPORTS[card.sport] || SPORTS.basketball;
   const maxHp = card.stats.maxHp;
   const hp = currentHp !== null ? currentHp : maxHp;
@@ -414,19 +441,33 @@ function buildTwentyCardDeck(preferredIds, pool) {
   const fullPool = [...pool];
   // Pad with starter deck cards if roster has fewer than 20
   const idsInPool = new Set(fullPool.map((c) => c.id));
-  for (const s of DEFAULT_STARTER_DECK) {
+  for (const s of [...DEFAULT_STARTER_DECK, ...DEFAULT_COACH_CARDS]) {
     if (!idsInPool.has(s.id)) fullPool.push(s);
   }
-  if (!preferredIds || preferredIds.length === 0) {
-    return shuffleCards(fullPool).slice(0, DECK_SIZE).map(cloneForBattle);
+  const athletes = fullPool.filter((c) => c.cardType !== 'coach');
+  const coaches = fullPool.filter((c) => c.cardType === 'coach');
+
+  // Ensure opening 4 cards on the field (1 Active + 3 Bench) are always playable Athletes,
+  // while Coach Trading Cards are shuffled into the remaining 16-card Draw Deck!
+  let opening4;
+  if (preferredIds && preferredIds.length > 0) {
+    const prefAthletes = preferredIds
+      .map((id) => athletes.find((c) => c.id === id))
+      .filter(Boolean);
+    const prefSet = new Set(prefAthletes.map((c) => c.id));
+    const filler = shuffleCards(athletes.filter((c) => !prefSet.has(c.id)));
+    opening4 = [...shuffleCards(prefAthletes), ...filler].slice(0, 4);
+  } else {
+    opening4 = shuffleCards(athletes).slice(0, 4);
   }
-  const preferred = preferredIds
-    .map((id) => fullPool.find((c) => c.id === id))
-    .filter(Boolean);
-  const prefSet = new Set(preferred.map((c) => c.id));
-  const rest = shuffleCards(fullPool.filter((c) => !prefSet.has(c.id)));
-  const combined = [...shuffleCards(preferred), ...rest].slice(0, DECK_SIZE);
-  return combined.map(cloneForBattle);
+
+  const openingSet = new Set(opening4.map((c) => c.id));
+  const remainingPool = shuffleCards([
+    ...athletes.filter((c) => !openingSet.has(c.id)),
+    ...coaches,
+  ]).slice(0, DECK_SIZE - 4);
+
+  return [...opening4, ...remainingPool].map(cloneForBattle);
 }
 
 function showStartMenu() {
@@ -1198,6 +1239,25 @@ function handleDrawToBench() {
   }
 
   const drawn = battle.playerDeck.shift();
+
+  // Coach Trading Card pulled from deck -> Instant 2x Coaching Assist!
+  if (drawn.cardType === 'coach') {
+    battle.playerGrave.unshift(drawn);
+    battle.playerAtkBoost += 0.50;
+    battle.playerEnergy = Math.min(5, battle.playerEnergy + 2);
+    battle.log = `📋 Pulled ${drawn.name} (Coach Card)! Instant 2× Coaching Assist (+50% next attack & +2 ⚡)! Tap Deck again to draw a player.`;
+    if (friendMode && friendClient?.isConnected) {
+      friendClient.send({ type: 'ACTION_DRAW' });
+    }
+    playDiceSfx('land', 6);
+    if (battle.playerDeck.length === 0) {
+      finishMatch(false, 'deckout');
+      return;
+    }
+    renderBattle();
+    return;
+  }
+
   battle.usedCardIds.add(drawn.id);
 
   if (!battle.playerActive || battle.playerActive.currentHp <= 0) {
@@ -1439,6 +1499,16 @@ function updateScanVerificationBadge() {
 }
 
 function collectScanCard() {
+  if (scanCardType === 'coach') {
+    return createCoachTradingCard({
+      name: $('input-name').value.trim() || 'Head Coach',
+      sport: scanSport,
+      team: $('input-team').value.trim() || 'Coaching Staff',
+      year: $('input-year').value.trim() || '2024',
+      imageUrl: scanFrontImageUrl,
+    });
+  }
+
   const rawStats = {};
   document.querySelectorAll('#dynamic-stat-fields input[data-stat-key]').forEach((inp) => {
     const val = parseFloat(inp.value);
@@ -1935,12 +2005,17 @@ function handleRemoteFriendMessage(msg) {
       return;
     }
     const drawn = battle.cpuDeck.shift();
-    if (!battle.cpuActive || battle.cpuActive.currentHp <= 0) {
+    if (drawn.cardType === 'coach') {
+      battle.cpuGrave.unshift(drawn);
+      battle.cpuAtkBoost += 0.50;
+      battle.log = `📋 Friend pulled ${drawn.name} (Coach Card) → Instant 2× Coaching Assist (+50% next attack)!`;
+    } else if (!battle.cpuActive || battle.cpuActive.currentHp <= 0) {
       battle.cpuActive = drawn;
+      battle.log = `Friend drew ${drawn.name} from their deck.`;
     } else if (battle.cpuBench.length < 3) {
       battle.cpuBench.push(drawn);
+      battle.log = `Friend drew ${drawn.name} from their deck.`;
     }
-    battle.log = `Friend drew ${drawn.name} from their deck.`;
     if (battle.cpuDeck.length === 0) {
       finishMatch(true, 'deckout');
       return;
@@ -2473,7 +2548,28 @@ function initEvents() {
     $('btn-wiz-to-step2').hidden = false;
   });
 
-  $('btn-wiz-to-step2').addEventListener('click', () => setWizardStep(2));
+  $('btn-type-athlete').addEventListener('click', () => {
+    scanCardType = 'athlete';
+    $('btn-type-athlete').classList.add('is-active');
+    $('btn-type-coach').classList.remove('is-active');
+    $('btn-wiz-to-step2').textContent = 'Next: Scan Back →';
+  });
+  $('btn-type-coach').addEventListener('click', () => {
+    scanCardType = 'coach';
+    $('btn-type-coach').classList.add('is-active');
+    $('btn-type-athlete').classList.remove('is-active');
+    $('btn-wiz-to-step2').textContent = 'Next: Save Coach Card →';
+  });
+
+  $('btn-wiz-to-step2').addEventListener('click', () => {
+    if (scanCardType === 'coach') {
+      if (!$('input-name').value.trim()) $('input-name').value = 'Head Coach';
+      $('wiz-step3-msg').textContent = '📋 Coach Card ready! Pulling it from your deck grants an instant 2× Coaching Assist (+50% ATK & +2 ⚡).';
+      setWizardStep(3);
+    } else {
+      setWizardStep(2);
+    }
+  });
   $('btn-wiz-back-to-1').addEventListener('click', () => setWizardStep(1));
 
   $('btn-wiz-back-cam').addEventListener('click', () => startWizardCamera(2));
