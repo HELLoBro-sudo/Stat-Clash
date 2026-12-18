@@ -856,43 +856,11 @@ function renderBattle() {
       : 'Choose your options and strike!';
   }
 
-  // Render Dice Strip
+  // Guard optional dice-strip elements (merged into Attack & Roll button)
   const diceFaceEl = $('dice-face');
-  const diceLabelEl = $('dice-label');
-  const diceSubEl = $('dice-sub');
-  const rollBtnEl = $('btn-roll-dice');
-
-  diceFaceEl.classList.toggle('is-rolling', battle.rollingDice);
-  if (battle.rollingDice) {
-    diceLabelEl.textContent = 'Rolling Attack Die...';
-    diceSubEl.textContent = 'Determining your attack multiplier!';
-  } else if (battle.pendingDiceRoll) {
-    const r = battle.pendingDiceRoll;
-    diceFaceEl.textContent = DICE_GLYPHS[r.face];
-    diceFaceEl.classList.toggle('is-max', r.face === 6);
-    diceLabelEl.textContent = `Rolled ${r.face} → ${r.mult.toFixed(2)}x Attack!`;
-    diceSubEl.textContent = r.face === 6 ? 'MAX MULTIPLIER! Pick a move to strike!' : 'Locked in for your next attack.';
-  } else if (battle.lastDiceRoll) {
-    const r = battle.lastDiceRoll;
-    diceFaceEl.textContent = DICE_GLYPHS[r.face];
-    diceFaceEl.classList.toggle('is-max', r.face === 6);
-    diceLabelEl.textContent = `Last Roll: ${r.face} (${r.mult.toFixed(2)}x)`;
-    diceSubEl.textContent = 'Roll before attacking (1 = 1.0x up to 6 = 2.0x)';
-  } else {
-    diceFaceEl.textContent = '🎲';
-    diceFaceEl.classList.remove('is-max');
-    diceLabelEl.textContent = 'Attack Multiplier Die';
-    diceSubEl.textContent = 'Roll before attacking (1 = 1.0x up to 6 = 2.0x)';
+  if (diceFaceEl) {
+    diceFaceEl.classList.toggle('is-rolling', battle.rollingDice);
   }
-
-  rollBtnEl.disabled =
-    battle.over ||
-    battle.busy ||
-    battle.rollingDice ||
-    battle.turn !== 'player' ||
-    mustSwitch ||
-    Boolean(battle.pendingDiceRoll);
-  rollBtnEl.textContent = battle.pendingDiceRoll ? 'Locked ✓' : 'Roll Die';
 
   // Ensure selectedMoveIdx points to an affordable move if possible
   if (pActive) {
@@ -971,9 +939,7 @@ function renderBattle() {
       !mustSwitch &&
       battle.playerEnergy >= chosenMove.cost;
     confirmBtn.disabled = !canLaunch;
-    confirmBtn.textContent = chosenMove
-      ? `⚔️ ATTACK WITH ${chosenMove.name.toUpperCase()}!`
-      : '⚔️ ATTACK!';
+    confirmBtn.textContent = '🎲 ATTACK & ROLL!';
   }
 
   // Render Coach Cards with Undo/Toggle support + Smart 1-Energy Attack Reserve Guard
@@ -2921,7 +2887,7 @@ function initEvents() {
     startNewMatch();
   });
 
-  $('btn-roll-dice').addEventListener('click', handleManualDiceRoll);
+  $('btn-roll-dice')?.addEventListener('click', handleManualDiceRoll);
 
   $('btn-end-turn').addEventListener('click', () => {
     battle.pendingDiceRoll = null;
