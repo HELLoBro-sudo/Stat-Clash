@@ -27,29 +27,33 @@ html, body {
   background: radial-gradient(circle at top, #172554 0%, var(--bg) 55%);
   color: var(--text);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 .app-shell {
   max-width: 480px;
+  width: 100%;
   margin: 0 auto;
-  min-height: 100dvh;
+  height: 100dvh;
+  max-height: 100dvh;
   display: flex;
   flex-direction: column;
   background: rgba(11, 17, 32, 0.85);
   border-inline: 1px solid var(--border);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
 }
 
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 12px;
+  padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
   background: rgba(15, 23, 42, 0.92);
   border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   z-index: 20;
   backdrop-filter: blur(10px);
 }
@@ -77,17 +81,23 @@ html, body {
 }
 
 .hamburger-btn {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 1.2rem;
-  line-height: 1;
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+}
+
+.hamburger-btn svg {
+  display: block;
 }
 
 .hamburger-btn:hover {
@@ -214,17 +224,25 @@ html, body {
 
 .main-content {
   flex: 1;
-  padding: 8px 10px 14px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
 }
 
 .tab-panel {
   display: none;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .tab-panel.is-active {
   display: flex;
+  flex: 1;
+  min-height: 0;
 }
 
 /* Scoreboard */
@@ -1534,7 +1552,74 @@ html, body {
 #battle-arena-wrapper {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+.playmat-board {
+  flex: 1;
+  min-height: 0;
+  justify-content: space-between;
+}
+
+/* Compact viewport scaling for iPhone Chrome / shorter mobile viewports */
+@media (max-height: 780px) {
+  .start-menu-card {
+    padding: 14px 14px;
+    gap: 10px;
+  }
+  .menu-badge {
+    font-size: 1.25rem;
+    margin-bottom: 2px;
+  }
+  .menu-hero h2 {
+    font-size: 1.3rem;
+  }
+  .menu-big-btn {
+    padding: 10px 12px;
+    font-size: 0.9rem;
+  }
+  .playmat-board {
+    padding: 6px 6px;
+    gap: 4px;
+  }
+  .playmat-half {
+    padding: 4px 3px;
+  }
+  .mat-active-slot {
+    max-width: 158px;
+    padding: 3px;
+  }
+  .card-art-frame {
+    aspect-ratio: 5 / 6;
+    margin-bottom: 4px;
+  }
+  .athlete-card {
+    padding: 6px;
+  }
+  .mat-bench-row {
+    gap: 4px;
+  }
+  .bench-art {
+    aspect-ratio: 5 / 5;
+  }
+  .midfield-center-badge {
+    padding: 4px 8px;
+    gap: 2px;
+  }
+  .midfield-log {
+    font-size: 0.68rem;
+  }
+  .playmat-attack-cta {
+    padding: 9px 10px;
+    font-size: 0.8rem;
+  }
+  .wizard-stage {
+    max-height: 44dvh;
+    width: auto;
+    aspect-ratio: 3 / 4;
+  }
 }
 
 .menu-hero {
