@@ -228,8 +228,11 @@
                 <button id="btn-type-coach" class="chip-btn" type="button">📋 Coach Card (2× Assist)</button>
               </div>
 
-              <div class="wizard-stage">
+              <div id="wiz-stage-1" class="wizard-stage">
                 <video id="wiz-video-1" playsinline muted hidden></video>
+                <canvas id="wiz-overlay-1" class="scan-overlay-canvas" hidden></canvas>
+                <div id="wiz-hud-1" class="scan-hud-pill" hidden aria-live="polite">Align card inside frame</div>
+                <button id="btn-wiz-auto-1" class="scan-auto-toggle" type="button" hidden>⚡ Auto: ON</button>
                 <img id="scan-front-img" alt="Cropped front of sports card" hidden />
                 <div id="front-placeholder" class="scan-thumb-empty">
                   <span style="font-size:2.4rem;">🃏</span>
@@ -261,8 +264,11 @@
                 <p class="muted">Flip your card over and snap the stats—we’ll automatically read and verify them.</p>
               </div>
 
-              <div class="wizard-stage">
+              <div id="wiz-stage-2" class="wizard-stage">
                 <video id="wiz-video-2" playsinline muted hidden></video>
+                <canvas id="wiz-overlay-2" class="scan-overlay-canvas" hidden></canvas>
+                <div id="wiz-hud-2" class="scan-hud-pill" hidden aria-live="polite">Align card inside frame</div>
+                <button id="btn-wiz-auto-2" class="scan-auto-toggle" type="button" hidden>⚡ Auto: ON</button>
                 <img id="scan-back-img" alt="Cropped back of sports card" hidden />
                 <div id="back-placeholder" class="scan-thumb-empty">
                   <span style="font-size:2.4rem;">📊</span>

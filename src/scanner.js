@@ -391,7 +391,440 @@ export async function startCamera(videoEl) {
   });
   videoEl.srcObject = stream;
   await videoEl.play();
+  // Enable continuous autofocus opportunistically where supported
+  const track = stream.getVideoTracks?.()[0];
+  if (track?.applyConstraints) {
+    track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  }
   return stream;
+}
+
+/**
+ * Computes object-fit:cover source-video crop region for a target container width/height.
+ */
+function getVideoCoverSourceRect(videoEl, targetW, targetH) {
+  const vw = videoEl.videoWidth || 720;
+  const vh = videoEl.videoHeight || 960;
+  const videoAspect = vw / vh;
+  const targetAspect = targetW / Math.max(1, targetH);
+
+  let sx = 0, sy = 0, sw = vw, sh = vh;
+  if (videoAspect > targetAspect) {
+    sw = Math.round(vh * targetAspect);
+    sx = Math.round((vw - sw) / 2);
+  } else {
+    sh = Math.round(vw / targetAspect);
+    sy = Math.round((vh - sh) / 2);
+  }
+  return { sx, sy, sw, sh, vw, vh };
+}
+
+/**
+ * Real-time Adobe Scan-style Live Card Tracker & Hands-Free Auto-Capture Engine.
+ * - 10Hz zero-GC 120x160 vision pass (edge tracking + Laplacian sharpness + motion stability)
+ * - 60fps smooth lerped corner brackets, scrim cutout, scan sweep, radial capture ring & shutter flash
+ */
+export function createLiveCardScanner({
+  videoEl,
+  overlayCanvas,
+  stageEl,
+  mode = 'front',
+  autoCapture = true,
+  onStateChange = () => {},
+  onAutoCapture = () => {},
+}) {
+  const AW = 120;
+  const AH = 160;
+  const analysisCanvas = document.createElement('canvas');
+  analysisCanvas.width = AW;
+  analysisCanvas.height = AH;
+  const actx = analysisCanvas.getContext('2d', { willReadFrequently: true });
+
+  const gray = new Uint8Array(AW * AH);
+  const prevGray = new Uint8Array(AW * AH);
+  const colHits = new Uint16Array(AW);
+  const rowHits = new Uint16Array(AH);
+
+  const octx = overlayCanvas.getContext('2d');
+  const defaultRect = { x: 0.14, y: 0.08, w: 0.72, h: 0.76 }; // 5:7 resting guide
+  let displayRect = { ...defaultRect };
+  let targetRect = { ...defaultRect };
+  let prevDetectedRect = null;
+
+  let running = false;
+  let rafId = null;
+  let autoEnabled = autoCapture;
+  let captured = false;
+  let hasPrevFrame = false;
+
+  let state = 'SEARCHING';
+  let hint = 'Align card inside frame';
+  let validTicks = 0;
+  let lostMs = 0;
+  let unsteadyMs = 0;
+  let holdMs = 0;
+  let flashAlpha = 0;
+  let lastAnalysisT = 0;
+  let lastFrameT = 0;
+
+  const HOLD_TARGET_MS = 780;
+  const MIN_SHARPNESS = mode === 'back' ? 105 : 72;
+
+  function setState(nextState, nextHint) {
+    if (nextState !== state || nextHint !== hint) {
+      state = nextState;
+      hint = nextHint;
+      onStateChange({ state, hint });
+    }
+  }
+
+  function resizeOverlay() {
+    const rect = stageEl.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (overlayCanvas.width !== w || overlayCanvas.height !== h) {
+      overlayCanvas.width = w;
+      overlayCanvas.height = h;
+    }
+  }
+
+  function stageRectToVideoNorm(r) {
+    const cover = getVideoCoverSourceRect(videoEl, AW, AH);
+    // Add 3% safety margin so isolateCardCanvas trims cleanly to exact 5:7
+    const pad = 0.03;
+    const rx = Math.max(0, r.x - pad);
+    const ry = Math.max(0, r.y - pad);
+    const rw = Math.min(1 - rx, r.w + pad * 2);
+    const rh = Math.min(1 - ry, r.h + pad * 2);
+    return {
+      x: (cover.sx + rx * cover.sw) / cover.vw,
+      y: (cover.sy + ry * cover.sh) / cover.vh,
+      w: (rw * cover.sw) / cover.vw,
+      h: (rh * cover.sh) / cover.vh,
+    };
+  }
+
+  function analyzeFrame(dtMs) {
+    if (!videoEl.videoWidth || !videoEl.videoHeight) return;
+    const cover = getVideoCoverSourceRect(videoEl, AW, AH);
+    actx.drawImage(videoEl, cover.sx, cover.sy, cover.sw, cover.sh, 0, 0, AW, AH);
+    const data = actx.getImageData(0, 0, AW, AH).data;
+
+    // 1. Fast luma + desk rim RGB sample
+    let bgR = 0, bgG = 0, bgB = 0, bgN = 0;
+    for (let y = 0; y < AH; y++) {
+      for (let x = 0; x < AW; x++) {
+        const i = (y * AW + x) * 4;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        gray[y * AW + x] = (77 * r + 150 * g + 29 * b) >> 8;
+        if (x < 4 || x >= AW - 4 || y < 4 || y >= AH - 4) {
+          if (((x + y) & 1) === 0) {
+            bgR += r; bgG += g; bgB += b; bgN++;
+          }
+        }
+      }
+    }
+    bgR /= Math.max(1, bgN);
+    bgG /= Math.max(1, bgN);
+    bgB /= Math.max(1, bgN);
+
+    // 2. Foreground column & row projection
+    colHits.fill(0);
+    rowHits.fill(0);
+    for (let y = 3; y < AH - 3; y++) {
+      const rowOff = y * AW;
+      for (let x = 3; x < AW - 3; x++) {
+        const idx = (rowOff + x) * 4;
+        const cDist =
+          Math.abs(data[idx] - bgR) +
+          Math.abs(data[idx + 1] - bgG) +
+          Math.abs(data[idx + 2] - bgB);
+        const grad =
+          Math.abs(gray[rowOff + x + 1] - gray[rowOff + x - 1]) +
+          Math.abs(gray[rowOff + x + AW] - gray[rowOff + x - AW]);
+        if (cDist > 52 || grad > 62) {
+          colHits[x]++;
+          rowHits[y]++;
+        }
+      }
+    }
+
+    const minCol = Math.round(AH * 0.2);
+    const minRow = Math.round(AW * 0.2);
+    let left = 3;
+    while (left < AW - 4 && colHits[left] < minCol) left++;
+    let right = AW - 4;
+    while (right > left && colHits[right] < minCol) right--;
+    let top = 3;
+    while (top < AH - 4 && rowHits[top] < minRow) top++;
+    let bottom = AH - 4;
+    while (bottom > top && rowHits[bottom] < minRow) bottom--;
+
+    const bw = right - left + 1;
+    const bh = bottom - top + 1;
+    const area = (bw * bh) / (AW * AH);
+    const aspect = bw / Math.max(1, bh);
+    const notClipped = left > 3 && right < AW - 4 && top > 3 && bottom < AH - 4;
+
+    const detected =
+      area >= 0.16 && area <= 0.88 && bw >= 28 && bh >= 36 && aspect >= 0.50 && aspect <= 0.96;
+
+    if (!detected) {
+      validTicks = 0;
+      lostMs += dtMs;
+      holdMs = Math.max(0, holdMs - dtMs * 1.6);
+      if (lostMs > 320) {
+        targetRect = { ...defaultRect };
+        prevDetectedRect = null;
+        setState('SEARCHING', 'Align card inside frame');
+      }
+      prevGray.set(gray);
+      hasPrevFrame = true;
+      return;
+    }
+
+    lostMs = 0;
+    validTicks++;
+    const normRect = {
+      x: left / AW,
+      y: top / AH,
+      w: bw / AW,
+      h: bh / AH,
+    };
+    targetRect = normRect;
+
+    // 3. Strided Laplacian Variance sharpness inside inner 80% of detected card
+    const sx0 = Math.max(2, Math.round(left + bw * 0.1));
+    const sx1 = Math.min(AW - 3, Math.round(right - bw * 0.1));
+    const sy0 = Math.max(2, Math.round(top + bh * 0.1));
+    const sy1 = Math.min(AH - 3, Math.round(bottom - bh * 0.1));
+    let lapSum = 0, lapSum2 = 0, lapN = 0, motSum = 0;
+
+    for (let y = sy0; y <= sy1; y += 2) {
+      const rOff = y * AW;
+      for (let x = sx0; x <= sx1; x += 2) {
+        const p = rOff + x;
+        const lap = 4 * gray[p] - gray[p - 1] - gray[p + 1] - gray[p - AW] - gray[p + AW];
+        lapSum += lap;
+        lapSum2 += lap * lap;
+        if (hasPrevFrame) motSum += Math.abs(gray[p] - prevGray[p]);
+        lapN++;
+      }
+    }
+
+    const meanLap = lapSum / Math.max(1, lapN);
+    const sharpness = lapSum2 / Math.max(1, lapN) - meanLap * meanLap;
+    const motion = hasPrevFrame ? motSum / Math.max(1, lapN) : 99;
+
+    const jitter = prevDetectedRect
+      ? Math.max(
+          Math.abs(normRect.x - prevDetectedRect.x),
+          Math.abs(normRect.y - prevDetectedRect.y),
+          Math.abs(normRect.w - prevDetectedRect.w),
+          Math.abs(normRect.h - prevDetectedRect.h)
+        )
+      : 1;
+
+    prevDetectedRect = normRect;
+    prevGray.set(gray);
+    hasPrevFrame = true;
+
+    const isSharp = sharpness >= MIN_SHARPNESS;
+    const isSteady = motion < 5.5 && jitter < 0.028;
+    const goodAspect = aspect >= 0.56 && aspect <= 0.88;
+
+    if (validTicks >= 2 && notClipped && goodAspect && isSharp && isSteady) {
+      unsteadyMs = 0;
+      if (autoEnabled) {
+        holdMs += dtMs;
+        setState('HOLD_STEADY', 'Hold steady… auto-capturing');
+        if (holdMs >= HOLD_TARGET_MS && !captured) {
+          captured = true;
+          flashAlpha = 0.92;
+          setState('CAPTURED', 'Locked & Captured!');
+          const cropNorm = stageRectToVideoNorm(normRect);
+          setTimeout(() => {
+            if (running) {
+              stop();
+              onAutoCapture(cropNorm);
+            }
+          }, 170);
+        }
+      } else {
+        setState('HOLD_STEADY', 'Locked! Tap Snap Photo');
+      }
+    } else {
+      unsteadyMs += dtMs;
+      if (unsteadyMs > 240) {
+        holdMs = Math.max(0, holdMs - dtMs * 1.4);
+      }
+      if (area < 0.22) setState('ALIGNING', 'Move closer to card');
+      else if (!notClipped) setState('ALIGNING', 'Center card in frame');
+      else if (!goodAspect) setState('ALIGNING', 'Hold phone flat over card');
+      else if (!isSharp) setState('ALIGNING', 'Focusing… hold steady');
+      else setState('ALIGNING', 'Hold steady…');
+    }
+  }
+
+  function drawOverlay(now) {
+    resizeOverlay();
+    const W = overlayCanvas.width;
+    const H = overlayCanvas.height;
+    octx.clearRect(0, 0, W, H);
+
+    // Smooth lerp towards target bounding box
+    const lerp = 0.24;
+    displayRect.x += (targetRect.x - displayRect.x) * lerp;
+    displayRect.y += (targetRect.y - displayRect.y) * lerp;
+    displayRect.w += (targetRect.w - displayRect.w) * lerp;
+    displayRect.h += (targetRect.h - displayRect.h) * lerp;
+
+    const x = displayRect.x * W;
+    const y = displayRect.y * H;
+    const w = displayRect.w * W;
+    const h = displayRect.h * H;
+    const r = Math.min(18, w * 0.06);
+
+    // Dimmed outer scrim with crisp cutout around tracked card
+    octx.save();
+    octx.fillStyle = 'rgba(2, 6, 23, 0.56)';
+    octx.beginPath();
+    octx.rect(0, 0, W, H);
+    octx.roundRect(x, y, w, h, r);
+    octx.fill('evenodd');
+    octx.restore();
+
+    const strokeColor =
+      state === 'CAPTURED' || state === 'HOLD_STEADY'
+        ? '#10B981'
+        : state === 'ALIGNING'
+        ? '#FACC15'
+        : '#38BDF8';
+
+    // Subtle full perimeter glow
+    octx.save();
+    octx.strokeStyle = strokeColor;
+    octx.globalAlpha = state === 'SEARCHING' ? 0.45 : 0.72;
+    octx.lineWidth = Math.max(2, W * 0.004);
+    octx.beginPath();
+    octx.roundRect(x, y, w, h, r);
+    octx.stroke();
+    octx.restore();
+
+    // Bold Adobe Scan-style L-shaped corner brackets
+    const bLen = Math.min(34, w * 0.16);
+    octx.save();
+    octx.strokeStyle = strokeColor;
+    octx.lineWidth = Math.max(4, W * 0.009);
+    octx.lineCap = 'round';
+    octx.shadowColor = strokeColor;
+    octx.shadowBlur = state === 'HOLD_STEADY' || state === 'CAPTURED' ? 16 : 6;
+    octx.beginPath();
+    // Top-left
+    octx.moveTo(x, y + bLen); octx.lineTo(x, y + r); octx.quadraticCurveTo(x, y, x + r, y); octx.lineTo(x + bLen, y);
+    // Top-right
+    octx.moveTo(x + w - bLen, y); octx.lineTo(x + w - r, y); octx.quadraticCurveTo(x + w, y, x + w, y + r); octx.lineTo(x + w, y + bLen);
+    // Bottom-right
+    octx.moveTo(x + w, y + h - bLen); octx.lineTo(x + w, y + h - r); octx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); octx.lineTo(x + w - bLen, y + h);
+    // Bottom-left
+    octx.moveTo(x + bLen, y + h); octx.lineTo(x + r, y + h); octx.quadraticCurveTo(x, y + h, x, y + h - r); octx.lineTo(x, y + h - bLen);
+    octx.stroke();
+    octx.restore();
+
+    // Animated scan-line sweep while searching/aligning
+    if (state === 'SEARCHING' || state === 'ALIGNING') {
+      const sweep = ((now % 2100) / 2100);
+      const sy = y + sweep * h;
+      const grad = octx.createLinearGradient(x, sy - 10, x, sy + 10);
+      grad.addColorStop(0, 'transparent');
+      grad.addColorStop(0.5, state === 'ALIGNING' ? 'rgba(250,204,21,0.45)' : 'rgba(56,189,248,0.45)');
+      grad.addColorStop(1, 'transparent');
+      octx.fillStyle = grad;
+      octx.fillRect(x + 4, sy - 10, w - 8, 20);
+    }
+
+    // Center radial auto-capture progress ring during HOLD_STEADY
+    if (autoEnabled && holdMs > 40 && !captured) {
+      const pct = Math.min(1, holdMs / HOLD_TARGET_MS);
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const rad = Math.min(34, w * 0.14);
+      octx.save();
+      octx.beginPath();
+      octx.arc(cx, cy, rad, 0, Math.PI * 2);
+      octx.fillStyle = 'rgba(2, 6, 23, 0.65)';
+      octx.fill();
+      octx.lineWidth = Math.max(4, W * 0.009);
+      octx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+      octx.stroke();
+
+      octx.beginPath();
+      octx.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+      octx.strokeStyle = '#10B981';
+      octx.lineCap = 'round';
+      octx.stroke();
+      octx.restore();
+    }
+
+    // Crisp shutter flash on capture
+    if (flashAlpha > 0.01) {
+      octx.fillStyle = `rgba(255, 255, 255, ${flashAlpha.toFixed(2)})`;
+      octx.fillRect(0, 0, W, H);
+      flashAlpha *= 0.82;
+    }
+  }
+
+  function tick(now) {
+    if (!running) return;
+    if (!lastFrameT) lastFrameT = now;
+    if (!captured && now - lastAnalysisT >= 95) {
+      const dt = lastAnalysisT ? now - lastAnalysisT : 95;
+      lastAnalysisT = now;
+      analyzeFrame(dt);
+    }
+    drawOverlay(now);
+    lastFrameT = now;
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function start() {
+    if (running) return;
+    running = true;
+    captured = false;
+    holdMs = 0;
+    validTicks = 0;
+    lostMs = 0;
+    unsteadyMs = 0;
+    hasPrevFrame = false;
+    lastAnalysisT = 0;
+    lastFrameT = 0;
+    overlayCanvas.hidden = false;
+    setState('SEARCHING', 'Align card inside frame');
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function stop() {
+    running = false;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    overlayCanvas.hidden = true;
+    octx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+  }
+
+  function setAutoCapture(enabled) {
+    autoEnabled = Boolean(enabled);
+    holdMs = 0;
+  }
+
+  function getCurrentCropRectNorm() {
+    const r = prevDetectedRect || displayRect;
+    return stageRectToVideoNorm(r);
+  }
+
+  return { start, stop, setAutoCapture, getCurrentCropRectNorm };
 }
 
 export function stopCamera(stream) {

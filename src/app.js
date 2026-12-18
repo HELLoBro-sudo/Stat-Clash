@@ -40,6 +40,7 @@ import {
   computeScanFingerprint,
   startCamera,
   stopCamera,
+  createLiveCardScanner,
   parseStatLine,
   runCardOCR,
 } from './scanner.js';
@@ -130,6 +131,18 @@ function playDiceSfx(type, face = 1) {
       gain.connect(diceAudioCtx.destination);
       osc.start(now);
       osc.stop(now + 0.3);
+    } else if (type === 'shutter') {
+      const osc = diceAudioCtx.createOscillator();
+      const gain = diceAudioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1400, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.06);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.connect(gain);
+      gain.connect(diceAudioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.085);
     } else if (type === 'smack') {
       const osc = diceAudioCtx.createOscillator();
       const gain = diceAudioCtx.createGain();
@@ -171,6 +184,8 @@ let scanFingerprint = null;
 let manualOverrideUnlocked = false;
 let cameraTarget = 'front'; // 'front' | 'back'
 let activeStream = null;
+let activeLiveScanner = null;
+let autoCaptureEnabled = true;
 
 // Battle State
 let battle = null;
@@ -1685,6 +1700,10 @@ function applyParsedStats(text, forceSport = null) {
 let wizardStep = 1;
 
 function stopScannerCamera() {
+  if (activeLiveScanner) {
+    activeLiveScanner.stop();
+    activeLiveScanner = null;
+  }
   if (activeStream) {
     stopCamera(activeStream);
     activeStream = null;
@@ -1693,6 +1712,12 @@ function stopScannerCamera() {
   const v2 = $('wiz-video-2');
   if (v1) v1.hidden = true;
   if (v2) v2.hidden = true;
+  if ($('wiz-overlay-1')) $('wiz-overlay-1').hidden = true;
+  if ($('wiz-overlay-2')) $('wiz-overlay-2').hidden = true;
+  if ($('wiz-hud-1')) $('wiz-hud-1').hidden = true;
+  if ($('wiz-hud-2')) $('wiz-hud-2').hidden = true;
+  if ($('btn-wiz-auto-1')) $('btn-wiz-auto-1').hidden = true;
+  if ($('btn-wiz-auto-2')) $('btn-wiz-auto-2').hidden = true;
   if ($('wiz-guide-1')) $('wiz-guide-1').hidden = true;
   if ($('wiz-guide-2')) $('wiz-guide-2').hidden = true;
   if ($('btn-wiz-front-snap')) $('btn-wiz-front-snap').hidden = true;
@@ -2880,11 +2905,51 @@ function initEvents() {
     switchTab('scan');
   });
 
-  // 3-Step Card Scanner Wizard Wiring
+  // 3-Step Card Scanner Wizard Wiring (Adobe Scan Live Auto-Capture)
+  const syncAutoToggleButtons = () => {
+    [$('btn-wiz-auto-1'), $('btn-wiz-auto-2')].forEach((b) => {
+      if (!b) return;
+      b.textContent = autoCaptureEnabled ? '⚡ Auto: ON' : '⚡ Auto: OFF';
+      b.classList.toggle('is-off', !autoCaptureEnabled);
+    });
+    if (activeLiveScanner) activeLiveScanner.setAutoCapture(autoCaptureEnabled);
+  };
+
+  const captureFrontFromVideo = async (videoEl, cropRectNorm) => {
+    playDiceSfx('shutter');
+    triggerHaptic([18, 30, 24]);
+    scanFrontImageUrl = await compressImageSource(videoEl, 420, 0.84, cropRectNorm);
+    stopScannerCamera();
+    $('front-placeholder').hidden = true;
+    $('scan-front-img').src = scanFrontImageUrl;
+    $('scan-front-img').hidden = false;
+    $('btn-wiz-front-cam').hidden = true;
+    $('btn-wiz-front-retake').hidden = false;
+    $('btn-wiz-to-step2').hidden = false;
+  };
+
+  const captureBackFromVideo = async (videoEl, cropRectNorm) => {
+    playDiceSfx('shutter');
+    triggerHaptic([18, 30, 24]);
+    $('btn-wiz-back-snap').disabled = true;
+    // Grab full-res frame immediately, then stop camera before OCR so iOS stays cool & fast
+    const snapCanvas = document.createElement('canvas');
+    snapCanvas.width = videoEl.videoWidth || 1080;
+    snapCanvas.height = videoEl.videoHeight || 1440;
+    snapCanvas.getContext('2d').drawImage(videoEl, 0, 0, snapCanvas.width, snapCanvas.height);
+    const snapUrl = snapCanvas.toDataURL('image/jpeg', 0.92);
+    stopScannerCamera();
+    await processBackOfCardForStats(snapUrl, cropRectNorm);
+    $('btn-wiz-back-snap').disabled = false;
+  };
+
   const startWizardCamera = async (stepNum) => {
     stopScannerCamera();
     const videoEl = stepNum === 1 ? $('wiz-video-1') : $('wiz-video-2');
-    const guideEl = stepNum === 1 ? $('wiz-guide-1') : $('wiz-guide-2');
+    const stageEl = stepNum === 1 ? $('wiz-stage-1') : $('wiz-stage-2');
+    const overlayEl = stepNum === 1 ? $('wiz-overlay-1') : $('wiz-overlay-2');
+    const hudEl = stepNum === 1 ? $('wiz-hud-1') : $('wiz-hud-2');
+    const autoBtn = stepNum === 1 ? $('btn-wiz-auto-1') : $('btn-wiz-auto-2');
     const phEl = stepNum === 1 ? $('front-placeholder') : $('back-placeholder');
     const imgEl = stepNum === 1 ? $('scan-front-img') : $('scan-back-img');
     const camBtn = stepNum === 1 ? $('btn-wiz-front-cam') : $('btn-wiz-back-cam');
@@ -2894,10 +2959,30 @@ function initEvents() {
       phEl.hidden = true;
       imgEl.hidden = true;
       videoEl.hidden = false;
-      guideEl.hidden = false;
+      hudEl.hidden = false;
+      autoBtn.hidden = false;
       camBtn.hidden = true;
       snapBtn.hidden = false;
+      syncAutoToggleButtons();
+
       activeStream = await startCamera(videoEl);
+      activeLiveScanner = createLiveCardScanner({
+        videoEl,
+        overlayCanvas: overlayEl,
+        stageEl,
+        mode: stepNum === 1 ? 'front' : 'back',
+        autoCapture: autoCaptureEnabled,
+        onStateChange: ({ state, hint }) => {
+          hudEl.textContent = hint;
+          hudEl.dataset.state = state;
+          if (state === 'HOLD_STEADY') triggerHaptic(10);
+        },
+        onAutoCapture: (cropRectNorm) => {
+          if (stepNum === 1) captureFrontFromVideo(videoEl, cropRectNorm);
+          else captureBackFromVideo(videoEl, cropRectNorm);
+        },
+      });
+      activeLiveScanner.start();
     } catch (err) {
       stopScannerCamera();
       phEl.hidden = false;
@@ -2905,19 +2990,21 @@ function initEvents() {
     }
   };
 
+  [$('btn-wiz-auto-1'), $('btn-wiz-auto-2')].forEach((b) => {
+    b?.addEventListener('click', () => {
+      autoCaptureEnabled = !autoCaptureEnabled;
+      syncAutoToggleButtons();
+    });
+  });
+
   $('btn-wiz-front-cam').addEventListener('click', () => startWizardCamera(1));
   $('btn-wiz-front-retake').addEventListener('click', () => startWizardCamera(1));
   $('btn-wiz-front-snap').addEventListener('click', async () => {
     const videoEl = $('wiz-video-1');
-    const guideRectNorm = getCameraGuideCropRect(videoEl, $('wiz-guide-1'));
-    scanFrontImageUrl = await compressImageSource(videoEl, 420, 0.84, guideRectNorm);
-    stopScannerCamera();
-    $('front-placeholder').hidden = true;
-    $('scan-front-img').src = scanFrontImageUrl;
-    $('scan-front-img').hidden = false;
-    $('btn-wiz-front-cam').hidden = true;
-    $('btn-wiz-front-retake').hidden = false;
-    $('btn-wiz-to-step2').hidden = false;
+    const cropNorm =
+      activeLiveScanner?.getCurrentCropRectNorm() ||
+      getCameraGuideCropRect(videoEl, $('wiz-guide-1'));
+    await captureFrontFromVideo(videoEl, cropNorm);
   });
 
   $('file-front-input').addEventListener('change', async (e) => {
@@ -2960,10 +3047,10 @@ function initEvents() {
   $('btn-wiz-back-cam').addEventListener('click', () => startWizardCamera(2));
   $('btn-wiz-back-snap').addEventListener('click', async () => {
     const videoEl = $('wiz-video-2');
-    const guideRectNorm = getCameraGuideCropRect(videoEl, $('wiz-guide-2'));
-    $('btn-wiz-back-snap').disabled = true;
-    await processBackOfCardForStats(videoEl, guideRectNorm);
-    $('btn-wiz-back-snap').disabled = false;
+    const cropNorm =
+      activeLiveScanner?.getCurrentCropRectNorm() ||
+      getCameraGuideCropRect(videoEl, $('wiz-guide-2'));
+    await captureBackFromVideo(videoEl, cropNorm);
   });
 
   $('file-back-input').addEventListener('change', async (e) => {
