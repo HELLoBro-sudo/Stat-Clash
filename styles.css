@@ -3690,3 +3690,152 @@ html, body {
   border-color: rgba(148, 163, 184, 0.45);
   color: #94a3b8;
 }
+
+
+/* Bench Visibility & iPhone Chrome Vertical Budget Guarantee */
+.playmat-board {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Always keep the player's own bench visible (only hide opponent bench when opponent is defending) */
+.player-mat.is-defending .mat-bench-wrap {
+  display: flex !important;
+}
+
+@media (max-height: 860px) {
+  .playmat-board {
+    padding: 6px;
+    gap: 5px;
+  }
+  .playmat-half {
+    padding: 4px 4px;
+    gap: 6px;
+  }
+  .mat-center-col {
+    gap: 5px;
+  }
+  .mat-slot-caption {
+    font-size: 0.54rem;
+  }
+  .mat-active-slot {
+    max-width: 148px;
+    padding: 3px;
+  }
+  .player-mat:not(.is-defending) .card-art-frame,
+  .opponent-mat:not(.is-defending) .card-art-frame {
+    aspect-ratio: 1 / 1;
+    margin-bottom: 4px;
+  }
+  .athlete-card {
+    padding: 5px;
+  }
+  .hp-wrap {
+    margin-bottom: 4px;
+  }
+  .hp-labels {
+    font-size: 0.64rem;
+    margin-bottom: 2px;
+  }
+  .stat-pill {
+    padding: 2px 1px;
+  }
+  .stat-pill strong {
+    font-size: 0.68rem;
+  }
+  .mat-bench-row {
+    gap: 5px;
+  }
+  .bench-card {
+    padding: 3px;
+    gap: 2px;
+  }
+  .bench-art {
+    aspect-ratio: 4 / 3.8;
+  }
+  .bench-name {
+    font-size: 0.6rem;
+  }
+  .bench-hp {
+    font-size: 0.54rem;
+  }
+}
+
+
+/* Strict Zero Horizontal Overflow on 390px Mobile Screens */
+.app-shell,
+.main-content,
+.playmat-board {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+.playmat-half {
+  width: 100%;
+  max-width: 100%;
+  grid-template-columns: 56px minmax(0, 1fr) 56px;
+}
+
+.mat-side-col,
+.mat-center-col,
+.mat-active-wrap,
+.mat-bench-wrap,
+.mat-bench-row {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.playmat-footer-bar {
+  width: 100%;
+  max-width: 100%;
+  flex-wrap: nowrap;
+}
+
+.playmat-attack-cta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.end-turn-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 459px) {
+  .playmat-half {
+    grid-template-columns: 52px minmax(0, 1fr) 54px;
+    gap: 4px;
+  }
+  .mat-zone-label {
+    font-size: 0.48rem;
+  }
+  .card-stack-visual {
+    width: 38px;
+    height: 48px;
+  }
+  .grave-slot-visual {
+    width: 38px;
+    height: 34px;
+  }
+  .energy-pip {
+    width: 7px;
+    height: 7px;
+  }
+  .energy-pips {
+    gap: 2px;
+  }
+}
+
+html, body, .app-shell {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+.midfield-ticker,
+.opponent-mat .athlete-card,
+.player-mat .athlete-card {
+  min-width: 0;
+  max-width: 100%;
+}
