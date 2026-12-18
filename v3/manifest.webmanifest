@@ -1,0 +1,10 @@
+{
+  "name": "STAT CLASH — Sports Card Battler",
+  "short_name": "Stat Clash",
+  "description": "Scan your real sports trading cards and battle head-to-head across multiple sports.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120",
+  "orientation": "portrait"
+}
