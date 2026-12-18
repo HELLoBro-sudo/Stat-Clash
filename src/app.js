@@ -1505,7 +1505,12 @@ function handleSwitch(benchIdx) {
     battle.log = `Tagged in ${nextCard.name}!${battle.playerBench.length < 3 && battle.playerDeck.length > 0 ? ' Tap your Deck to draw to bench!' : ''}`;
     renderBattle();
   } else {
-    battle.log = `🔄 Tagged in ${nextCard.name} — Turn ended!`;
+    // Tactical Tag-In grants an automatic Coaching Assist (+25% next attack & +1 Energy)
+    battle.playerAtkBoost = +(battle.playerAtkBoost + 0.25).toFixed(4);
+    battle.playerEnergy = Math.min(5, battle.playerEnergy + 1);
+    recordBountyProgress('coachBoosts', 1);
+    spawnFloatingText('player-active-slot', '+25% COACH ASSIST!', true);
+    battle.log = `🔄 Tagged in ${nextCard.name} → +25% Coaching Assist & +1⚡! Turn ended.`;
     renderBattle();
     endPlayerTurn();
   }
@@ -2511,7 +2516,8 @@ function handleRemoteFriendMessage(msg) {
     if (msg.freeSwitch) {
       battle.log = `Friend tagged in ${nextCard.name}!`;
     } else {
-      battle.log = `🔄 Friend tagged in ${nextCard.name} — Your Turn!`;
+      battle.cpuAtkBoost = +(battle.cpuAtkBoost + 0.25).toFixed(4);
+      battle.log = `🔄 Friend tagged in ${nextCard.name} (+25% Coaching Assist) — Your Turn!`;
       battle.turn = 'player';
       battle.busy = false;
       battle.playerEnergy = Math.min(5, battle.playerEnergy + 1);
