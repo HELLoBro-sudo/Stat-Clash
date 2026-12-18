@@ -13,7 +13,7 @@ export const SPORTS = {
     color: '#f97316',
     strongAgainst: 'baseball',
     weakAgainst: 'hockey',
-    benchPassive: { name: 'Fast Break Aura', desc: '+8% Active Attack & +5 Speed', stat: 'atk', bonus: 0.08 },
+    benchPassive: { name: 'Fast Break Aura', desc: '+8% Active Attack & +5 Speed', stat: 'atk', bonus: 0.08, spdBonus: 5 },
     statFields: [
       { key: 'ppg', label: 'PPG', full: 'Points / Game', min: 4, max: 34, placeholder: '27.4' },
       { key: 'rpg', label: 'RPG', full: 'Rebounds / Game', min: 1, max: 15, placeholder: '7.5' },
@@ -269,15 +269,18 @@ export function getTypeMatchup(attackerSport, defenderSport) {
 }
 
 /**
- * Computes active bench bonuses from a team's bench cards.
+ * Computes active bench bonuses from a team's bench cards (including Basketball +5 SPD).
  */
 export function getBenchBonuses(benchCards) {
-  const bonuses = { atk: 0, def: 0, crit: 0, aggro: 0 };
+  const bonuses = { atk: 0, def: 0, crit: 0, aggro: 0, spd: 0 };
   for (const card of benchCards) {
-    if (!card || card.currentHp <= 0) continue;
+    if (!card || card.currentHp <= 0 || card.cardType === 'coach') continue;
     const p = card.benchPassive;
     if (p && bonuses[p.stat] !== undefined) {
       bonuses[p.stat] += p.bonus;
+    }
+    if (p && p.spdBonus) {
+      bonuses.spd += p.spdBonus;
     }
   }
   return bonuses;
@@ -298,8 +301,41 @@ export function rollAttackDie() {
 }
 
 /**
+ * Estimates the non-crit min (Die 1 = 1.0x) and max (Die 6 = 2.0x) damage range for a move,
+ * so players can read exact tactical damage expectations directly on Move buttons.
+ */
+export function estimateDamageRange({
+  attacker,
+  defender,
+  move,
+  attackerBench = [],
+  defenderBench = [],
+  atkBoost = 0,
+  defShield = 0,
+}) {
+  if (!attacker || !defender || !move) return { min: 0, max: 0 };
+  const matchup = getTypeMatchup(attacker.sport, defender.sport);
+  const atkBench = getBenchBonuses(attackerBench);
+  const defBench = getBenchBonuses(defenderBench);
+
+  const atkSpd = (attacker.stats.spd || 20) + atkBench.spd;
+  const defSpd = (defender.stats.spd || 20) + defBench.spd;
+  const speedBonus = atkSpd > defSpd ? 0.10 : 0;
+
+  const effectiveDef = defender.stats.def * (1 + defBench.def);
+  const mitigation = 100 / (100 + effectiveDef * 1.35);
+  const shieldMult = 1 - defShield;
+  const baseMult = (1 + atkBench.atk + atkBoost + speedBonus) * matchup.mult * mitigation * shieldMult;
+
+  const min = Math.max(6, Math.round(move.power * D6_MULTIPLIERS[1] * baseMult));
+  const max = Math.max(6, Math.round(move.power * D6_MULTIPLIERS[6] * baseMult));
+  return { min, max, speedAdvantage: atkSpd > defSpd };
+}
+
+/**
  * Resolves a single attack from attacker to defender, factoring in
- * d6 dice multiplier, sport type matchup, bench passives, coach buffs, defense mitigation, and crits.
+ * d6 dice multiplier, SPD Fast-Break bonus, sport type matchup, bench passives,
+ * coach buffs, defense mitigation, and crits.
  */
 export function resolveAttack({
   attacker,
@@ -316,17 +352,22 @@ export function resolveAttack({
   const atkBench = getBenchBonuses(attackerBench);
   const defBench = getBenchBonuses(defenderBench);
 
-  const critChance = 0.10 + (move.critBonus || 0) + atkBench.crit;
+  const atkSpd = (attacker.stats.spd || 20) + atkBench.spd;
+  const defSpd = (defender.stats.spd || 20) + defBench.spd;
+  const spdLead = Math.max(0, atkSpd - defSpd);
+  const speedBonus = spdLead > 0 ? 0.10 : 0;
+  const speedCritBonus = Math.min(0.12, Math.floor(spdLead / 3) * 0.01);
+
+  const critChance = 0.10 + (move.critBonus || 0) + atkBench.crit + speedCritBonus;
   const isCrit = Math.random() < critChance;
   const critMult = isCrit ? (1.45 + atkBench.aggro) : 1.0;
 
-  const totalOffenseMult = roll.mult * (1 + atkBench.atk + atkBoost) * matchup.mult * critMult;
+  const totalOffenseMult = roll.mult * (1 + atkBench.atk + atkBoost + speedBonus) * matchup.mult * critMult;
   const rawPower = move.power * totalOffenseMult;
   const effectiveDef = defender.stats.def * (1 + defBench.def);
   const mitigation = 100 / (100 + effectiveDef * 1.35);
   const shieldMult = 1 - defShield;
 
-  // Small variance (+/- 5%) so battles feel alive
   const variance = 0.95 + Math.random() * 0.1;
   const damage = Math.max(6, Math.round(rawPower * mitigation * shieldMult * variance));
 
@@ -334,6 +375,7 @@ export function resolveAttack({
     basePower: move.power,
     diceBonusPct: Math.round((roll.mult - 1) * 100),
     typeBonusPct: Math.round((matchup.mult - 1) * 100),
+    speedBonusPct: Math.round(speedBonus * 100),
     benchBonusPct: Math.round(atkBench.atk * 100),
     coachBonusPct: Math.round(atkBoost * 100),
     critBonusPct: isCrit ? Math.round((critMult - 1) * 100) : 0,

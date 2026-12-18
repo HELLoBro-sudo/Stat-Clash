@@ -8,7 +8,10 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="STAT CLASH" />
-    <title>STAT CLASH — Multi-Sport Card Battler</title>
+    <title>STAT CLASH — Multi-Sport Trading Card Battler</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;0,900;1,800;1,900&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
@@ -20,13 +23,16 @@
           <h1>STAT CLASH</h1>
           <span id="live-friend-badge" class="pill-badge" hidden></span>
         </div>
-        <button id="btn-hamburger" class="hamburger-btn" type="button" aria-label="Open game menu" aria-haspopup="dialog">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
-            <line x1="4" y1="6.5" x2="20" y2="6.5"></line>
-            <line x1="4" y1="12" x2="20" y2="12"></line>
-            <line x1="4" y1="17.5" x2="20" y2="17.5"></line>
-          </svg>
-        </button>
+        <div class="topbar-actions">
+          <button id="btn-mute-sfx" class="hamburger-btn" type="button" aria-label="Toggle sound and haptics" title="Toggle Sound & Haptics">🔊</button>
+          <button id="btn-hamburger" class="hamburger-btn" type="button" aria-label="Open game menu" aria-haspopup="dialog">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+              <line x1="4" y1="6.5" x2="20" y2="6.5"></line>
+              <line x1="4" y1="12" x2="20" y2="12"></line>
+              <line x1="4" y1="17.5" x2="20" y2="17.5"></line>
+            </svg>
+          </button>
+        </div>
       </header>
 
       <main class="main-content">
@@ -35,9 +41,9 @@
           <!-- START MENU / LOBBY SCREEN -->
           <div id="start-menu-screen" class="start-menu-card">
             <div class="menu-hero">
-              <div class="menu-badge">🏀 🏈 ⚾ 🏒</div>
+              <div class="menu-league-strip">HOOPS · GRIDIRON · DIAMOND · ICE</div>
               <h2>STAT CLASH</h2>
-              <p class="muted">Scan your sports cards or battle with a random 20-card deck. First to 5 Trophies wins!</p>
+              <p class="muted">Scan your sports cards or battle with a custom 20-card deck. First to 6 Trophies wins.</p>
             </div>
 
             <div class="menu-actions">
@@ -93,7 +99,7 @@
               <div class="mat-side-col">
                 <div class="mat-zone-box trophy-zone">
                   <span class="mat-zone-label">CPU TROPHIES</span>
-                  <span id="cpu-kos" class="trophy-track" aria-label="Opponent trophies">🏆 0/5</span>
+                  <span id="cpu-kos" class="trophy-track" aria-label="Opponent trophies">🏆 0/6</span>
                   <div id="cpu-trophies" class="trophy-grid"></div>
                 </div>
               </div>
@@ -127,19 +133,15 @@
               </div>
             </div>
 
-            <!-- STADIUM MIDFIELD / CENTER-COURT DIVIDER -->
+            <!-- STADIUM MIDFIELD / ESPN-STYLE SINGLE-ROW TICKER -->
             <div class="midfield-divider">
-              <div class="midfield-line"></div>
-              <div class="midfield-center-badge">
-                <div class="midfield-status-row">
-                  <div class="turn-pill" id="turn-indicator">Your Turn</div>
-                  <div class="timer-pill" id="turn-timer" aria-label="Turn timer">⏱️ 45s</div>
-                </div>
+              <div class="midfield-ticker">
+                <div class="turn-pill" id="turn-indicator">Your Turn</div>
                 <div id="battle-log" class="midfield-log" role="status" aria-live="polite">
-                  Match ready! Roll the die or pick a move.
+                  Match ready! Tap your Active Card to attack.
                 </div>
+                <div class="timer-pill" id="turn-timer" aria-label="Turn timer">⏱️ 45s</div>
               </div>
-              <div class="midfield-line"></div>
             </div>
 
             <!-- PLAYER PLAYMAT (BOTTOM HALF) -->
@@ -147,7 +149,7 @@
               <div class="mat-side-col">
                 <div class="mat-zone-box trophy-zone">
                   <span class="mat-zone-label">YOUR TROPHIES</span>
-                  <span id="player-kos" class="trophy-track" aria-label="Your trophies">🏆 0/5</span>
+                  <span id="player-kos" class="trophy-track" aria-label="Your trophies">🏆 0/6</span>
                   <div id="player-trophies" class="trophy-grid"></div>
                 </div>
                 <div class="energy-bar mat-energy" id="player-energy" aria-label="Your energy">⚡ 2 / 5</div>
@@ -372,10 +374,17 @@
             <div class="binder-header" style="margin-bottom:8px;">
               <div>
                 <h2>Custom 20-Card Decks</h2>
-                <p class="muted" style="margin-bottom:0;">Curate different 20-card decks from your scanned binder for different playstyles.</p>
+                <p class="muted" style="margin-bottom:0;">Curate, export, and share 20-card decks (with all scanned card images embedded).</p>
               </div>
-              <button id="btn-new-deck" class="action-btn primary small-btn" type="button">+ New Deck</button>
+              <div class="topbar-actions">
+                <label class="action-btn secondary small-btn file-btn">
+                  📥 Import Deck
+                  <input id="file-import-deck" type="file" accept=".json,application/json" hidden />
+                </label>
+                <button id="btn-new-deck" class="action-btn primary small-btn" type="button">+ New Deck</button>
+              </div>
             </div>
+            <p id="decks-status" class="ocr-status" style="margin:0 0 8px;" aria-live="polite"></p>
             <div id="saved-decks-list" class="saved-decks-list"></div>
           </div>
 
@@ -424,7 +433,7 @@
               <li><strong>20-Card Deck &amp; Bench Refill:</strong> Both players bring a 20-card deck (1 Active + 3 Bench + 16 in Deck). Whenever one of your athletes is knocked out to the Locker Room, pull a fresh player from your Deck onto your Bench!</li>
               <li><strong>Locker Room &amp; Coaching Boost:</strong> Send the top 2 cards from your Deck straight to the Locker Room anytime on your turn to earn an instant <strong>Coaching Boost (+25% next attack &amp; +1 ⚡ Energy)</strong>.</li>
               <li><strong>Coach Trading Cards (Instant 2× Assist):</strong> Scan stat-less Coach trading cards (front only) into your Binder! When you pull a Coach Card from your 20-card deck, it triggers an instant <strong>2× Coaching Assist (+50% next attack &amp; +2 ⚡ Energy)</strong> and lets you draw again immediately!</li>
-              <li><strong>5-Trophy Win &amp; Deck-Out Loss:</strong> Knocking out an opponent’s card captures it as a Trophy—first to <strong>5 Trophies</strong> wins automatically! Running through all 20 cards in your Deck is an automatic <strong>Deck-Out loss</strong>, so balance your Locker Room boosts carefully!</li>
+              <li><strong>6-Trophy Win &amp; Deck-Out Loss:</strong> Knocking out an opponent’s card captures it as a Trophy—first to <strong>6 Trophies</strong> wins automatically! Running through all 20 cards in your Deck is an automatic <strong>Deck-Out loss</strong>, so balance your Locker Room boosts carefully!</li>
             </ul>
           </div>
         </section>
@@ -452,29 +461,43 @@
       </div>
     </dialog>
 
-    <!-- Opening 3D Coin Flip Overlay -->
+    <!-- Official Championship Minted 3D Coin Toss Overlay -->
     <div id="coin-overlay" class="coin-overlay" hidden aria-hidden="true">
       <div class="coin-stage">
-        <h2 id="coin-title" class="coin-title">Opening Coin Flip</h2>
+        <span class="coin-league-tag">OFFICIAL MATCH TOSS</span>
+        <h2 id="coin-title" class="coin-title">OPENING COIN TOSS</h2>
         <p id="coin-subtitle" class="coin-subtitle"></p>
         <div class="coin-arena">
           <div id="coin-arc" class="coin-arc">
             <div id="coin-3d" class="coin-3d">
               <div class="coin-face coin-heads">
-                <span class="coin-icon">👑</span>
-                <span class="coin-word">HEADS</span>
+                <div class="coin-inner-ring">
+                  <span class="coin-engraved-top">STAT CLASH</span>
+                  <svg class="coin-svg-emblem" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                    <path d="M24 5L38 11V23C38 32.5 31.8 40 24 43C16.2 40 10 32.5 10 23V11L24 5Z" stroke="currentColor" stroke-width="2.4" fill="rgba(197,162,111,0.18)"/>
+                    <path d="M24 14L26.9 20.1L33.5 21L28.7 25.6L29.9 32.2L24 29L18.1 32.2L19.3 25.6L14.5 21L21.1 20.1L24 14Z" fill="currentColor"/>
+                  </svg>
+                  <span class="coin-word">HEADS</span>
+                </div>
               </div>
               <div class="coin-face coin-tails">
-                <span class="coin-icon">⚡</span>
-                <span class="coin-word">TAILS</span>
+                <div class="coin-inner-ring">
+                  <span class="coin-engraved-top">CHAMPIONSHIP</span>
+                  <svg class="coin-svg-emblem" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                    <circle cx="24" cy="24" r="16" stroke="currentColor" stroke-width="2.2" stroke-dasharray="3 2.5"/>
+                    <path d="M16 32L24 14L32 32H27.4L24 23.6L20.6 32H16Z" fill="currentColor"/>
+                    <rect x="19" y="34" width="10" height="2.4" rx="1.2" fill="currentColor"/>
+                  </svg>
+                  <span class="coin-word">TAILS</span>
+                </div>
               </div>
             </div>
           </div>
           <div id="coin-shadow" class="coin-shadow"></div>
         </div>
         <div id="coin-choices" class="coin-choices" hidden>
-          <button id="btn-call-heads" class="action-btn accent" type="button">👑 Call Heads</button>
-          <button id="btn-call-tails" class="action-btn primary" type="button">⚡ Call Tails</button>
+          <button id="btn-call-heads" class="action-btn accent" type="button">CALL HEADS</button>
+          <button id="btn-call-tails" class="action-btn primary" type="button">CALL TAILS</button>
         </div>
         <div id="coin-result-banner" class="coin-result-banner" hidden></div>
       </div>

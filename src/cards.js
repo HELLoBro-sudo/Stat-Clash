@@ -381,3 +381,39 @@ export function setActiveDeckId(deckId) {
     localStorage.setItem(ACTIVE_DECK_KEY, deckId || 'random');
   } catch {}
 }
+
+/**
+ * Exports a single custom 20-card deck as a portable JSON file that includes
+ * every card's full stats, moves, verification hash, AND embedded scanned images.
+ */
+export function exportCustomDeckFile(deck, roster) {
+  const cards = (deck.cardIds || [])
+    .map((id) => roster.find((c) => c.id === id))
+    .filter(Boolean);
+
+  const payload = {
+    app: 'STAT CLASH',
+    type: 'custom_deck',
+    formatVersion: 1,
+    exportedAt: new Date().toISOString(),
+    deckName: deck.name || 'Custom 20-Card Deck',
+    cardCount: cards.length,
+    cards,
+  };
+
+  const safeSlug = (deck.name || 'deck')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 32) || 'custom';
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `stat-clash-deck-${safeSlug}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

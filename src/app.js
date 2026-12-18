@@ -10,6 +10,7 @@ import {
   translateStatsToCard,
   getTypeMatchup,
   getBenchBonuses,
+  estimateDamageRange,
   resolveAttack,
 } from './engine.js';
 import {
@@ -30,6 +31,7 @@ import {
   deleteCustomDeck,
   getActiveDeckId,
   setActiveDeckId,
+  exportCustomDeckFile,
 } from './cards.js';
 import {
   compressImageSource,
@@ -54,7 +56,35 @@ const DICE_FACE_ROTATIONS = {
 };
 
 let diceAudioCtx = null;
+let sfxMuted = localStorage.getItem('stat_clash_muted_v3') === '1';
+
+function triggerHaptic(pattern) {
+  if (sfxMuted) return;
+  try {
+    if (navigator.vibrate) navigator.vibrate(pattern);
+  } catch {}
+}
+
+function spawnFloatingText(slotId, text, isHeal = false) {
+  const slot = $(slotId);
+  if (!slot) return;
+  const el = document.createElement('div');
+  el.className = `floating-dmg${isHeal ? ' is-heal' : ''}`;
+  el.textContent = text;
+  slot.appendChild(el);
+  setTimeout(() => el.remove(), 1100);
+}
+
+function triggerBoardCritShake() {
+  const board = document.querySelector('.playmat-board');
+  if (!board) return;
+  board.classList.remove('is-crit-shake');
+  void board.offsetWidth;
+  board.classList.add('is-crit-shake');
+}
+
 function playDiceSfx(type, face = 1) {
+  if (sfxMuted) return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -162,8 +192,11 @@ let turnTimerInterval = null;
 
 function resetTurnTimer() {
   turnSecondsLeft = TURN_SECONDS;
+  const timerEl = $('turn-timer');
+  if (timerEl) timerEl.hidden = !friendMode;
   updateTurnTimerDisplay();
   if (turnTimerInterval) clearInterval(turnTimerInterval);
+  if (!friendMode) return; // Enforce 45s shot clock in Friend Multiplayer only
   turnTimerInterval = setInterval(() => {
     if (!battle || battle.over || coinFlipActive || battle.rollingDice || activeClashDismiss) {
       return; // Pause timer during animations & coin flip
@@ -253,7 +286,7 @@ function renderCardMarkup(card, { showHp = true, currentHp = null, badgeText = n
       ? `<img src="${card.imageUrl}" alt="${escapeHtml(card.name)}" />`
       : `<span class="card-art-fallback" aria-hidden="true">📋</span>`;
     return `
-      <article class="athlete-card" style="--sport-color: #facc15;">
+      <article class="athlete-card" data-rarity="Coach Assist" style="--sport-color: #facc15;">
         <div class="card-art-frame">
           ${artHtml}
           <div class="card-art-overlay-top">
@@ -285,6 +318,7 @@ function renderCardMarkup(card, { showHp = true, currentHp = null, badgeText = n
   return `
     <article
       class="athlete-card"
+      data-rarity="${escapeHtml(card.rarity)}"
       style="--sport-color: ${sportDef.color}; ${clickableInspect ? 'cursor:pointer;' : ''}"
       ${clickableInspect ? `data-inspect-id="${escapeHtml(card.id)}"` : ''}
     >
@@ -322,17 +356,24 @@ function openCardInspector(card) {
   if (!card) return;
   const sportDef = SPORTS[card.sport] || SPORTS.basketball;
   $('inspect-card-container').innerHTML = renderCardMarkup(card, {
-    showHp: typeof card.currentHp === 'number',
+    showHp: card.cardType !== 'coach' && typeof card.currentHp === 'number',
     currentHp: typeof card.currentHp === 'number' ? card.currentHp : null,
   });
-  const movesHtml = card.moves
-    .map((m) => `<div><strong>${escapeHtml(m.name)}</strong> (${m.cost}⚡) — Power ${m.power}</div>`)
-    .join('');
-  $('inspect-card-details').innerHTML = `
-    <div><strong>Type:</strong> ${sportDef.icon} ${sportDef.name} (${sportDef.typeLabel})</div>
-    <div><strong>Bench Passive:</strong> ${escapeHtml(card.benchPassive.name)} — ${escapeHtml(card.benchPassive.desc)}</div>
-    <div><strong>Moves:</strong>${movesHtml}</div>
-  `;
+  if (card.cardType === 'coach') {
+    $('inspect-card-details').innerHTML = `
+      <div><strong>Card Type:</strong> 📋 Coach Trading Card</div>
+      <div><strong>Instant Effect:</strong> Pulling this card from your 20-card deck grants an immediate <strong>2× Coaching Assist (+50% next attack &amp; +2 ⚡)</strong>!</div>
+    `;
+  } else {
+    const movesHtml = (card.moves || [])
+      .map((m) => `<div><strong>${escapeHtml(m.name)}</strong> (${m.cost}⚡) — Power ${m.power}</div>`)
+      .join('');
+    $('inspect-card-details').innerHTML = `
+      <div><strong>Type:</strong> ${sportDef.icon} ${sportDef.name} (${sportDef.typeLabel})</div>
+      <div><strong>Bench Passive:</strong> ${escapeHtml(card.benchPassive?.name || '')} — ${escapeHtml(card.benchPassive?.desc || '')}</div>
+      <div><strong>Moves:</strong>${movesHtml}</div>
+    `;
+  }
   $('card-inspect-dialog').showModal();
 }
 
@@ -438,7 +479,7 @@ function runOpeningCoinFlip() {
   }
 }
 
-const TROPHIES_TO_WIN = 5;
+const TROPHIES_TO_WIN = 6;
 const DECK_SIZE = 20;
 
 function shuffleCards(arr) {
@@ -616,7 +657,11 @@ function renderBattle() {
     plyMat.classList.toggle('is-defending', !isPlayerTurn);
   }
 
-  $('player-energy').textContent = `⚡ ${battle.playerEnergy} / 5`;
+  // Render 5-pip glowing Energy Orbs
+  const pipsHtml = Array.from({ length: 5 }, (_, i) =>
+    `<span class="energy-pip ${i < battle.playerEnergy ? 'is-filled' : ''}"></span>`
+  ).join('');
+  $('player-energy').innerHTML = `<div class="energy-pips" title="Energy ${battle.playerEnergy}/5">${pipsHtml}</div>`;
   $('battle-log').textContent = battle.log;
 
   // Render active cards (tap to inspect full card)
@@ -696,6 +741,13 @@ function renderBattle() {
         const art = card.imageUrl
           ? `<img src="${card.imageUrl}" alt="${escapeHtml(card.name)}" />`
           : `<span aria-hidden="true">${s.icon}</span>`;
+        const benchMatchup = cActive ? getTypeMatchup(card.sport, cActive.sport) : { mult: 1 };
+        const matchupBadge =
+          benchMatchup.mult > 1
+            ? `<span class="bench-matchup-tag is-adv">▲ +25%</span>`
+            : benchMatchup.mult < 1
+            ? `<span class="bench-matchup-tag is-dis">▼ -20%</span>`
+            : '';
         return `
           <button
             class="bench-card"
@@ -708,6 +760,7 @@ function renderBattle() {
             <div class="bench-art">
               ${art}
               <span class="bench-sport-dot">${s.icon}</span>
+              ${matchupBadge}
               <span class="bench-tag-pill">${mustSwitch ? 'TAG IN' : 'TAG • END'}</span>
             </div>
             <div class="bench-meta">
@@ -823,10 +876,20 @@ function renderBattle() {
             mustSwitch ||
             battle.playerEnergy < move.cost;
           const isSelected = idx === battle.selectedMoveIdx && !disabled;
-          const shownPower = Math.round(move.power * activeMult);
+          const est = cActive
+            ? estimateDamageRange({
+                attacker: pActive,
+                defender: cActive,
+                move,
+                attackerBench: pBench.map((b) => b.card),
+                defenderBench: cBench.map((b) => b.card),
+                atkBoost: battle.playerAtkBoost,
+                defShield: battle.cpuShield,
+              })
+            : { min: move.power, max: move.power * 2, speedAdvantage: false };
           const powerText = battle.pendingDiceRoll
-            ? `Power ${shownPower} (${activeMult.toFixed(2)}x)`
-            : `Base Power ${move.power}`;
+            ? `Est. ~${Math.round(est.min * activeMult)} DMG (${activeMult.toFixed(2)}x)`
+            : `Est. ${est.min}–${est.max} DMG${est.speedAdvantage ? ' • ⚡+10% SPD' : ''}`;
           const matchupHtml =
             matchup.mult > 1
               ? `<span class="matchup-pill">▲ 1.25x Super Effective</span>`
@@ -871,7 +934,13 @@ function renderBattle() {
       : '⚔️ ATTACK!';
   }
 
-  // Render Coach Cards
+  // Render Coach Cards with inline touch-friendly effect pills
+  const coachShortTag = {
+    timeout: '+35 HP',
+    clutch_call: '+30% ATK',
+    double_team: '-35% DMG',
+    fresh_legs: '+2 ⚡',
+  };
   $('coach-buttons').innerHTML = COACH_CARDS.map((card) => {
     const used = card.oncePerMatch && battle.usedFreshLegs;
     const disabled =
@@ -891,6 +960,7 @@ function renderBattle() {
       >
         <span>${card.icon}</span>
         <strong>${escapeHtml(card.name)}</strong>
+        <span class="coach-effect-tag">${coachShortTag[card.id] || ''}</span>
         <span class="move-cost">${card.cost}⚡</span>
       </button>
     `;
@@ -1015,6 +1085,9 @@ function playCardClashAnimation({ attacker, defender, move, result, onDone }) {
       `<span class="metric-chip ${b.typeBonusPct > 0 ? 'is-pos' : 'is-neg'}">${SPORTS[attacker.sport].icon} vs ${SPORTS[defender.sport].icon}: ${b.typeBonusPct > 0 ? '+' : ''}${b.typeBonusPct}%</span>`
     );
   }
+  if (b.speedBonusPct > 0) {
+    chips.push(`<span class="metric-chip is-pos">⚡ Fast Break SPD: +${b.speedBonusPct}%</span>`);
+  }
   if (b.benchBonusPct > 0) {
     chips.push(`<span class="metric-chip is-pos">🏟️ Bench: +${b.benchBonusPct}%</span>`);
   }
@@ -1126,7 +1199,7 @@ function executePlayerMove(moveIdx, diceRoll) {
   battle.cpuShield = 0;
 
   if (friendMode && friendClient?.isConnected) {
-    friendClient.send({ type: 'ACTION_ATTACK', moveIdx, diceRoll });
+    friendClient.send({ type: 'ACTION_ATTACK', moveIdx, diceRoll, result });
   }
 
   playCardClashAnimation({
@@ -1136,6 +1209,8 @@ function executePlayerMove(moveIdx, diceRoll) {
     result,
     onDone: () => {
       cActive.currentHp = Math.max(0, cActive.currentHp - result.damage);
+      triggerHaptic(result.isCrit || result.diceRoll.face === 6 ? [30, 20, 70] : 40);
+      if (result.isCrit || result.diceRoll.face === 6) triggerBoardCritShake();
 
       const tags = [];
       if (result.matchup.mult > 1) tags.push('Super Effective!');
@@ -1145,6 +1220,7 @@ function executePlayerMove(moveIdx, diceRoll) {
       battle.log = `🎲(${result.diceRoll.face} → +${result.breakdown.diceBonusPct}%) ${pActive.name} hit with ${move.name} for ${result.damage} DMG (${result.breakdown.totalBoostPct >= 0 ? '+' : ''}${result.breakdown.totalBoostPct}% power)! ${tags.join(' ')}`.trim();
       renderBattle();
       triggerHitAnim('cpu-active-slot');
+      spawnFloatingText('cpu-active-slot', `-${result.damage}${result.isCrit ? ' CRIT!' : ''}`);
 
       if (cActive.currentHp <= 0) {
         battle.playerTrophies.push(cActive);
@@ -1212,20 +1288,24 @@ function handleCoachCard(coachId) {
   if (!card || battle.playerEnergy < card.cost) return;
 
   battle.playerEnergy -= card.cost;
+  triggerHaptic(15);
   if (card.effect === 'heal') {
     const before = pActive.currentHp;
     pActive.currentHp = Math.min(pActive.stats.maxHp, pActive.currentHp + card.value);
-    battle.log = `⏱️ Timeout! ${pActive.name} recovered ${pActive.currentHp - before} HP.`;
+    const healed = pActive.currentHp - before;
+    battle.log = `⏱️ Timeout! ${pActive.name} recovered ${healed} HP.`;
+    spawnFloatingText('player-active-slot', `+${healed} HP`, true);
   } else if (card.effect === 'boost_atk') {
-    battle.playerAtkBoost = card.value;
-    battle.log = `🔥 Clutch Play! Next attack deals +30% damage.`;
+    battle.playerAtkBoost += card.value; // Stack cleanly with Coach / Locker Room boosts!
+    battle.log = `🔥 Clutch Play! Next attack boosted (+${Math.round(battle.playerAtkBoost * 100)}% total ATK).`;
   } else if (card.effect === 'shield') {
-    battle.playerShield = card.value;
-    battle.log = `🛡️ Double Team! Incoming damage reduced by 35% next turn.`;
+    battle.playerShield = Math.min(0.6, battle.playerShield + card.value);
+    battle.log = `🛡️ Double Team! Incoming damage reduced by ${Math.round(battle.playerShield * 100)}% next turn.`;
   } else if (card.effect === 'energy') {
     battle.usedFreshLegs = true;
     battle.playerEnergy = Math.min(5, battle.playerEnergy + card.value);
     battle.log = `⚡ Fresh Legs! Gained +2 Energy.`;
+    spawnFloatingText('player-active-slot', '+2 ⚡', true);
   }
   if (friendMode && friendClient?.isConnected) {
     friendClient.send({ type: 'ACTION_COACH', coachId });
@@ -1381,6 +1461,16 @@ function runCpuTurn() {
   const cActive = getActive('cpu');
   const pActive = getActive('player');
 
+  // Smarter CPU AI: heal when below 40% HP if enough energy, or boost before signature move
+  if (cActive && cActive.currentHp / cActive.stats.maxHp < 0.4 && battle.cpuEnergy >= 2) {
+    battle.cpuEnergy -= 1;
+    cActive.currentHp = Math.min(cActive.stats.maxHp, cActive.currentHp + 35);
+    spawnFloatingText('cpu-active-slot', '+35 HP', true);
+  } else if (battle.cpuEnergy >= 3 && battle.cpuAtkBoost === 0) {
+    battle.cpuEnergy -= 1;
+    battle.cpuAtkBoost += 0.30;
+  }
+
   // Pick strongest affordable move
   const affordable = cActive.moves.filter((m) => m.cost <= battle.cpuEnergy);
   const move = affordable.length > 0 ? affordable[affordable.length - 1] : null;
@@ -1467,7 +1557,7 @@ function finishMatch(playerWon, reason = 'trophies') {
       ? `${oppWord} ran through all 20 cards in their deck! Your fielded athletes earned +${xpGain} XP.`
       : `You ran through all 20 cards in your deck — automatic loss! Your fielded athletes still earned +${xpGain} XP.`;
   } else {
-    $('result-title').textContent = playerWon ? '5-Trophy Victory!' : `${oppWord} Wins!`;
+    $('result-title').textContent = playerWon ? '6-Trophy Victory!' : `${oppWord} Wins!`;
     $('result-desc').textContent = playerWon
       ? `You collected ${battle.playerTrophies.length} Trophies! Every athlete you fielded earned +${xpGain} XP.`
       : `${oppWord} reached ${battle.cpuTrophies.length} Trophies first. Your fielded athletes still earned +${xpGain} XP.`;
@@ -1737,6 +1827,7 @@ function renderDecksTab() {
           </div>
           <div class="deck-row-actions">
             <button class="pill-btn" data-use-deck="${escapeHtml(deck.id)}" type="button">${isAct ? '✅ Active' : 'Use'}</button>
+            <button class="pill-btn" data-export-deck="${escapeHtml(deck.id)}" type="button" title="Export deck with images">📤</button>
             <button class="pill-btn" data-edit-deck="${escapeHtml(deck.id)}" type="button">Edit</button>
             <button class="pill-btn" data-del-deck="${escapeHtml(deck.id)}" type="button" aria-label="Delete deck">🗑️</button>
           </div>
@@ -2203,16 +2294,20 @@ function handleRemoteFriendMessage(msg) {
     const remoteRoll = { face, mult: D6_MULTIPLIERS[face] };
     battle.lastDiceRoll = remoteRoll;
 
-    const result = resolveAttack({
-      attacker: cActive,
-      defender: pActive,
-      move,
-      attackerBench: getBench('cpu').map((b) => b.card),
-      defenderBench: getBench('player').map((b) => b.card),
-      atkBoost: battle.cpuAtkBoost,
-      defShield: battle.playerShield,
-      diceRoll: remoteRoll,
-    });
+    // Use synced attacker result if provided to guarantee 0% multiplayer desync
+    const result =
+      msg.result && typeof msg.result.damage === 'number' && msg.result.breakdown
+        ? { ...msg.result, diceRoll: remoteRoll }
+        : resolveAttack({
+            attacker: cActive,
+            defender: pActive,
+            move,
+            attackerBench: getBench('cpu').map((b) => b.card),
+            defenderBench: getBench('player').map((b) => b.card),
+            atkBoost: battle.cpuAtkBoost,
+            defShield: battle.playerShield,
+            diceRoll: remoteRoll,
+          });
     battle.cpuAtkBoost = 0;
     battle.playerShield = 0;
 
@@ -2315,7 +2410,7 @@ const TUTORIAL_STEPS = [
     html: `
       <p style="margin:0;">There are two ways a match ends:</p>
       <div class="tut-visual-box">
-        <div>🏆 <strong>5-Trophy Victory:</strong> Every opponent card you knock out is captured as a Trophy—first player to collect <strong>5 Trophies</strong> wins automatically!</div>
+        <div>🏆 <strong>6-Trophy Victory:</strong> Every opponent card you knock out is captured as a Trophy—first player to collect <strong>6 Trophies</strong> wins automatically!</div>
         <div>🂠 <strong>Deck-Out Loss:</strong> If you run through all 20 cards in your deck, it’s an automatic loss—so time your Locker Room boosts wisely!</div>
         <div>🔒 <strong>Private Friend Codes:</strong> Invite a friend from the Start Menu for an encrypted P2P match with a synced 3D coin flip, 45s turn timer, chat, and rematches.</div>
       </div>
@@ -2354,6 +2449,38 @@ function closeNavMenu() {
 
 // --- Event Wiring ---
 function initEvents() {
+  // Sound & Haptics Mute Toggle
+  const muteBtn = $('btn-mute-sfx');
+  if (muteBtn) {
+    muteBtn.textContent = sfxMuted ? '🔇' : '🔊';
+    muteBtn.addEventListener('click', () => {
+      sfxMuted = !sfxMuted;
+      localStorage.setItem('stat_clash_muted_v3', sfxMuted ? '1' : '0');
+      muteBtn.textContent = sfxMuted ? '🔇' : '🔊';
+    });
+  }
+
+  // Interactive 3D Holo Foil Tilt on Active Card & Inspector
+  document.addEventListener('pointermove', (e) => {
+    const card = e.target.closest?.('.athlete-card');
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const y = (e.clientY - rect.top) / Math.max(1, rect.height);
+    const ry = ((x - 0.5) * 14).toFixed(2);
+    const rx = ((0.5 - y) * 14).toFixed(2);
+    card.style.setProperty('--rx', `${rx}deg`);
+    card.style.setProperty('--ry', `${ry}deg`);
+    card.style.setProperty('--mx', `${Math.round(x * 100)}%`);
+    card.style.setProperty('--my', `${Math.round(y * 100)}%`);
+  });
+  document.addEventListener('pointerout', (e) => {
+    const card = e.target.closest?.('.athlete-card');
+    if (!card) return;
+    card.style.setProperty('--rx', '0deg');
+    card.style.setProperty('--ry', '0deg');
+  });
+
   // Top-Right Hamburger Menu
   $('btn-hamburger').addEventListener('click', () => {
     $('nav-menu-dialog').showModal();
@@ -2460,12 +2587,62 @@ function initEvents() {
     $('deck-editor-panel').hidden = true;
   });
 
+  $('file-import-deck').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const rawList = Array.isArray(parsed?.cards) ? parsed.cards : null;
+      if (!rawList || rawList.length < 4) {
+        throw new Error('Invalid deck file. Choose a STAT CLASH deck .json export.');
+      }
+      const sanitized = rawList
+        .map((c) => {
+          const clean = sanitizeRemoteCard(c);
+          if (!clean) return null;
+          clean.verified = Boolean(c.verified);
+          clean.scanHash = typeof c.scanHash === 'string' ? c.scanHash.slice(0, 24) : null;
+          return clean;
+        })
+        .filter(Boolean);
+
+      const { merged } = mergeImportedCards(sanitized);
+      roster = merged;
+
+      const deckName = String(parsed.deckName || file.name.replace(/\.json$/i, '')).slice(0, 32);
+      const newDeckId = `deck_${Date.now()}`;
+      customDecks = upsertCustomDeck({
+        id: newDeckId,
+        name: deckName,
+        cardIds: sanitized.slice(0, DECK_SIZE).map((c) => c.id),
+      });
+      activeDeckId = newDeckId;
+      setActiveDeckId(activeDeckId);
+      renderDecksTab();
+      $('decks-status').textContent = `✅ Imported deck "${deckName}" (${sanitized.length} cards with images) & set as Active!`;
+    } catch (err) {
+      $('decks-status').textContent = err.message || 'Could not import deck file.';
+    } finally {
+      e.target.value = '';
+    }
+  });
+
   $('saved-decks-list').addEventListener('click', (e) => {
     const useBtn = e.target.closest('[data-use-deck]');
     if (useBtn) {
       activeDeckId = useBtn.dataset.useDeck;
       setActiveDeckId(activeDeckId);
       renderDecksTab();
+      return;
+    }
+    const expBtn = e.target.closest('[data-export-deck]');
+    if (expBtn) {
+      const deck = customDecks.find((d) => d.id === expBtn.dataset.exportDeck);
+      if (deck) {
+        exportCustomDeckFile(deck, roster);
+        $('decks-status').textContent = `📤 Exported "${deck.name}" (${deck.cardIds.length} cards with embedded images)!`;
+      }
       return;
     }
     const editBtn = e.target.closest('[data-edit-deck]');
@@ -2906,9 +3083,7 @@ function initEvents() {
     if (!wrap) return;
     const id = wrap.dataset.binderId;
     if (selectedLineupIds.includes(id)) {
-      if (selectedLineupIds.length > 1) {
-        selectedLineupIds = selectedLineupIds.filter((x) => x !== id);
-      }
+      selectedLineupIds = selectedLineupIds.filter((x) => x !== id);
     } else if (selectedLineupIds.length < 4) {
       selectedLineupIds = [...selectedLineupIds, id];
     } else {
@@ -2927,4 +3102,15 @@ renderPresets();
 renderScanSportSelector();
 setupFriendClient();
 initEvents();
-showStartMenu();
+const previewMode = new URLSearchParams(location.search).get('preview');
+if (previewMode === 'battle' || previewMode === 'attack') {
+  startNewMatch();
+  $('coin-overlay').hidden = true;
+  coinFlipActive = false;
+  battle.turn = 'player';
+  battle.busy = false;
+  renderBattle();
+  if (previewMode === 'attack') openAttackModal();
+} else {
+  showStartMenu();
+}

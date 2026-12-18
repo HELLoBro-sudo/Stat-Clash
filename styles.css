@@ -3018,3 +3018,612 @@ html, body {
     transition: none;
   }
 }
+
+
+/* ============================================================
+   STAT CLASH v3 — $5 PAID APP POLISH LAYER
+   (Synthesized from Grok + UI Systems Critic + Gameplay Auditor)
+   ============================================================ */
+:root {
+  --font-display: "Barlow Condensed", "Impact", system-ui, sans-serif;
+  --font-ui: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+body {
+  font-family: var(--font-ui);
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, .binder-card-wrap, .athlete-card {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+/* Sports-Broadcast Display Typography */
+.topbar h1,
+.menu-hero h2,
+.card-art-overlay-bottom h4,
+.ovr-badge,
+.clash-headline,
+.clash-impact-burst,
+.coin-title,
+.dice-result-banner,
+.trophy-track,
+.stat-pill strong {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.topbar h1 {
+  font-size: 1.28rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.06em;
+}
+
+.v3-tag {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #f97316, #facc15);
+  color: #0f172a;
+  transform: skewX(-8deg);
+}
+
+/* Marquee Stadium Start Menu */
+.start-menu-card {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.22) 0%, transparent 56%),
+    radial-gradient(circle at 85% 95%, rgba(249, 115, 22, 0.16) 0%, transparent 50%),
+    linear-gradient(165deg, #0f172a 0%, #050914 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 22px 54px rgba(0, 0, 0, 0.65);
+}
+
+.menu-hero h2 {
+  font-size: 2.15rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.05em;
+  line-height: 1;
+}
+
+/* Collectible Prizm / Chrome Card Foil & 3D Tilt */
+.athlete-card {
+  position: relative;
+  border-radius: 16px;
+  background:
+    linear-gradient(155deg, rgba(30, 41, 59, 0.98), rgba(9, 14, 28, 0.99));
+  border: 2px solid var(--sport-color, #38bdf8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 12px 26px rgba(0, 0, 0, 0.55),
+    0 0 20px color-mix(in srgb, var(--sport-color, #38bdf8) 22%, transparent);
+  transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.18s ease-out, box-shadow 0.2s ease;
+  will-change: transform;
+}
+
+/* Holographic Foil Overlay for All-Star, Hall of Fame & Coach Cards */
+.athlete-card[data-rarity="All-Star"]::before,
+.athlete-card[data-rarity="Hall of Fame"]::before,
+.athlete-card[data-rarity="Coach Assist"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0.28;
+  mix-blend-mode: color-dodge;
+  background:
+    radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(255, 255, 255, 0.65) 0%, transparent 55%),
+    linear-gradient(
+      118deg,
+      transparent 15%,
+      rgba(56, 189, 248, 0.6) 35%,
+      rgba(250, 204, 21, 0.7) 50%,
+      rgba(244, 114, 182, 0.6) 65%,
+      transparent 85%
+    );
+  background-size: 200% 200%;
+  animation: holoSweep 5.5s ease-in-out infinite;
+}
+
+.athlete-card[data-rarity="Hall of Fame"] {
+  border-color: #facc15;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 14px 30px rgba(0, 0, 0, 0.6),
+    0 0 24px rgba(250, 204, 21, 0.32);
+}
+
+@keyframes holoSweep {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+.card-art-overlay-bottom h4 {
+  font-size: 1.18rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.ovr-badge {
+  font-size: 0.86rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  background: linear-gradient(145deg, #1e293b, #020617);
+  border: 1.5px solid var(--gold);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+/* Broadcast HP Bar with 25% Tick Marks */
+.hp-track {
+  position: relative;
+  height: 8px;
+  background: rgba(2, 6, 23, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.hp-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 24%,
+    rgba(2, 6, 23, 0.45) 24%,
+    rgba(2, 6, 23, 0.45) 25%
+  );
+  pointer-events: none;
+}
+
+/* Recessed Tabletop Card Wells (replaces prototype dashed wireframes) */
+.mat-active-slot,
+.mat-zone-box,
+.grave-slot-visual {
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(2, 6, 23, 0.52);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.68);
+}
+
+/* Dynamic Stadium Turn Spotlight */
+.playmat-half:not(.is-defending) {
+  box-shadow:
+    inset 0 0 28px rgba(56, 189, 248, 0.12),
+    0 0 0 1px rgba(56, 189, 248, 0.28);
+}
+
+.playmat-half.is-defending {
+  filter: saturate(0.86);
+  opacity: 0.88;
+}
+
+/* ESPN-Style Single-Row Midfield Ticker */
+.midfield-ticker {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.96), rgba(2, 6, 23, 0.96));
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+.midfield-ticker .turn-pill {
+  flex-shrink: 0;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+}
+
+.midfield-ticker .midfield-log {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.midfield-ticker .timer-pill {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  padding: 3px 8px;
+}
+
+/* 5-Pip Glowing Energy Orbs */
+.energy-pips {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.energy-pip {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.22);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.energy-pip.is-filled {
+  background: radial-gradient(circle at 35% 35%, #fef08a, #facc15 65%, #ca8a04);
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.75);
+  transform: scale(1.1);
+}
+
+/* Live Bench Matchup Badge (▲ / ▼ vs Opponent) */
+.bench-matchup-tag {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  font-size: 0.58rem;
+  font-weight: 900;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: rgba(2, 6, 23, 0.88);
+}
+
+.bench-matchup-tag.is-adv {
+  color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.6);
+}
+
+.bench-matchup-tag.is-dis {
+  color: #f87171;
+  border: 1px solid rgba(248, 113, 113, 0.6);
+}
+
+/* Tactile 3D Extruded Arcade Buttons */
+.action-btn.primary {
+  min-height: 44px;
+  background: linear-gradient(180deg, #0ea5e9 0%, #2563eb 100%);
+  box-shadow: 0 4px 0 #1e3a8a, 0 8px 18px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.action-btn.primary:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #1e3a8a, 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.action-btn.accent {
+  min-height: 44px;
+  background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
+  box-shadow: 0 4px 0 #9a3412, 0 8px 18px rgba(234, 88, 12, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.action-btn.accent:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #9a3412, 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.attack-launch-btn {
+  background: linear-gradient(180deg, #f97316 0%, #dc2626 100%) !important;
+  box-shadow: 0 4px 0 #7f1d1d, 0 10px 24px rgba(220, 38, 38, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+}
+
+/* Floating Combat Text & Board Crit Shake */
+.floating-dmg {
+  position: absolute;
+  left: 50%;
+  top: 26%;
+  transform: translateX(-50%);
+  z-index: 25;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 900;
+  font-style: italic;
+  color: #fde047;
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.9), 0 0 16px rgba(239, 68, 68, 0.7);
+  animation: floatDamageUp 1.05s cubic-bezier(0.18, 0.88, 0.3, 1) forwards;
+}
+
+.floating-dmg.is-heal {
+  color: #4ade80;
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.9), 0 0 14px rgba(34, 197, 94, 0.65);
+}
+
+@keyframes floatDamageUp {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.7); }
+  20% { opacity: 1; transform: translate(-50%, -14px) scale(1.18); }
+  80% { opacity: 1; transform: translate(-50%, -36px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -52px) scale(0.92); }
+}
+
+.playmat-board.is-crit-shake {
+  animation: boardCritShake 0.38s ease;
+}
+
+@keyframes boardCritShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-6px, 3px); }
+  40% { transform: translate(6px, -3px); }
+  60% { transform: translate(-4px, -2px); }
+  80% { transform: translate(4px, 2px); }
+}
+
+/* Inline Coach Effect Pill (visible on touchscreens without hover) */
+.coach-effect-tag {
+  font-size: 0.58rem;
+  color: #7dd3fc;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+/* iOS-Style Spring Bottom Sheets on Mobile */
+@media (max-width: 639px) {
+  .attack-modal,
+  #grave-dialog {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 24px 24px 0 0;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+    animation: sheetSlideUp 0.26s cubic-bezier(0.22, 1.18, 0.36, 1);
+  }
+}
+
+@keyframes sheetSlideUp {
+  from { transform: translateY(48px); opacity: 0.3; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .athlete-card::before,
+  .playmat-board.is-crit-shake,
+  .floating-dmg,
+  .coin-arc.is-flipping,
+  .dice-arc.is-tossing,
+  .clash-left.is-smacking,
+  .clash-right.is-smacked {
+    animation: none !important;
+  }
+}
+
+
+/* ============================================================
+   FLAGSHIP SPORTSBOOK / FANTASY POLISH (FanDuel / Sleeper / DK)
+   + OFFICIAL CHAMPIONSHIP MINTED COIN & MATTE SLATE DIE
+   ============================================================ */
+:root {
+  --bg: #0A0C12;
+  --surface: #14181F;
+  --surface-2: #1C212B;
+  --border: #2A2F3A;
+  --champ-gold: #C5A26F;
+  --champ-gold-hi: #E5C896;
+  --sports-green: #10B981;
+  --sports-blue: #0EA5E9;
+}
+
+html, body {
+  background: radial-gradient(circle at 50% 0%, #141B2D 0%, #0A0C12 62%);
+}
+
+.app-shell {
+  background: #0D1017;
+  border-color: #2A2F3A;
+}
+
+.topbar {
+  background: rgba(13, 16, 23, 0.94);
+  border-bottom: 1px solid #2A2F3A;
+}
+
+.panel-card,
+.start-menu-card,
+.menu-friend-panel,
+.menu-deck-picker,
+.result-dialog {
+  background: linear-gradient(160deg, #161B24 0%, #10141B 100%);
+  border: 1px solid #2A2F3A;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.action-btn.primary {
+  background: linear-gradient(180deg, #10B981 0%, #059669 100%);
+  box-shadow: 0 4px 0 #065F46, 0 8px 18px rgba(16, 185, 129, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.action-btn.primary:active:not(:disabled) {
+  box-shadow: 0 1px 0 #065F46, 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.action-btn.accent {
+  background: linear-gradient(180deg, #0EA5E9 0%, #0284C7 100%);
+  box-shadow: 0 4px 0 #075985, 0 8px 18px rgba(14, 165, 233, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.action-btn.accent:active:not(:disabled) {
+  box-shadow: 0 1px 0 #075985, 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* Official Championship Minted Coin Toss */
+.coin-stage {
+  background: linear-gradient(165deg, #141923 0%, #0A0D14 100%);
+  border: 1px solid rgba(197, 162, 111, 0.42);
+  box-shadow: 0 28px 68px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(197, 162, 111, 0.22);
+}
+
+.coin-league-tag {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  color: var(--champ-gold);
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(197, 162, 111, 0.35);
+  background: rgba(197, 162, 111, 0.08);
+}
+
+.coin-title {
+  color: #F8FAFC;
+  font-size: 1.45rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.coin-face {
+  border: 4px solid var(--champ-gold);
+  box-shadow:
+    inset 0 0 0 3px #8F6B3E,
+    inset 0 4px 10px rgba(255, 255, 255, 0.28),
+    inset 0 -5px 10px rgba(0, 0, 0, 0.68),
+    0 12px 28px rgba(0, 0, 0, 0.65);
+}
+
+.coin-heads {
+  background: radial-gradient(circle at 32% 28%, #1E2E4D 0%, #0F1A2E 62%, #070C17 100%);
+  color: var(--champ-gold-hi);
+}
+
+.coin-tails {
+  background: radial-gradient(circle at 32% 28%, #282D38 0%, #141820 62%, #090B10 100%);
+  border-color: #CBD5E1;
+  color: #E2E8F0;
+}
+
+.coin-inner-ring {
+  width: 86%;
+  height: 86%;
+  border-radius: 50%;
+  border: 1.5px solid rgba(197, 162, 111, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.coin-engraved-top {
+  font-family: var(--font-display);
+  font-size: 0.48rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  opacity: 0.85;
+}
+
+.coin-svg-emblem {
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
+}
+
+.coin-word {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+/* Matte Dark Slate 3D Attack Die with Championship Gold Edge */
+.die-face {
+  background: linear-gradient(145deg, #1E2430 0%, #12161E 65%, #0B0E14 100%);
+  border: 2px solid rgba(197, 162, 111, 0.55);
+  box-shadow: inset 0 1px 6px rgba(255, 255, 255, 0.12), inset 0 -3px 8px rgba(0, 0, 0, 0.7);
+}
+
+.die-face .pip {
+  background: radial-gradient(circle at 35% 35%, #FFFFFF, #CBD5E1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+
+.face-6 .pip {
+  background: radial-gradient(circle at 35% 35%, #FEF08A, #C5A26F);
+}
+
+.face-1 .pip {
+  background: radial-gradient(circle at 35% 35%, #FCA5A5, #EF4444);
+}
+
+
+/* Final Sleeper / FanDuel Obsidian Arena & Typography Refinements */
+.menu-league-strip {
+  font-family: var(--font-ui);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: var(--sports-green);
+  margin-bottom: 6px;
+}
+
+.menu-hero h2 {
+  background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.menu-quick-links {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.menu-quick-links .pill-btn {
+  border-radius: 10px;
+  padding: 9px 6px;
+  text-align: center;
+  background: #14181F;
+  border: 1px solid #2A2F3A;
+}
+
+.playmat-board {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(14, 165, 233, 0.08) 0%, transparent 52%),
+    linear-gradient(180deg, #0C1017 0%, #090D14 50%, #0B1119 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 16px 38px rgba(0, 0, 0, 0.65);
+}
+
+.playmat-board::before {
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.opponent-mat,
+.player-mat {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.playmat-half:not(.is-defending) {
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.32), inset 0 0 24px rgba(16, 185, 129, 0.06);
+}
+
+.midfield-ticker {
+  background: #0B0F17;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.card-stack-visual {
+  border: 1px solid rgba(14, 165, 233, 0.55);
+  box-shadow: 0 2px 0 #141B27, 0 3px 0 rgba(255, 255, 255, 0.12), 0 5px 0 #0D121B, 0 6px 0 rgba(255, 255, 255, 0.08);
+}
+
+.card-stack-visual.is-cpu {
+  border-color: rgba(239, 68, 68, 0.55);
+}
