@@ -53,10 +53,13 @@ function isSafeImageUrl(url) {
   if (url.length > 160000) return false; // Cap payload size (~160KB)
   if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url)) return true;
   if (url.startsWith('data:image/svg+xml;utf8,')) {
-    const decoded = decodeURIComponent(url.slice('data:image/svg+xml;utf8,'.length));
-    // Reject any script tags or inline event handlers in SVG data URLs
-    if (/<script|on\w+\s*=|javascript:/i.test(decoded)) return false;
-    return true;
+    try {
+      const decoded = decodeURIComponent(url.slice('data:image/svg+xml;utf8,'.length));
+      if (/<script|on\w+\s*=|javascript:/i.test(decoded)) return false;
+      return true;
+    } catch {
+      return false;
+    }
   }
   return false;
 }
@@ -77,12 +80,32 @@ export function sanitizeRemoteCard(card) {
       .trim()
       .slice(0, maxLen) || fallback;
 
+  if (card.cardType === 'coach') {
+    return {
+      id: cleanText(card.id, 48, `coach_${Math.random().toString(36).slice(2, 8)}`),
+      cardType: 'coach',
+      name: cleanText(card.name, 36, 'Head Coach'),
+      sport,
+      team: cleanText(card.team, 28, 'Coaching Staff'),
+      position: 'COACH',
+      year: cleanText(card.year, 8, '2024'),
+      rarity: 'Coach Assist',
+      ovr: 99,
+      level: 1,
+      xp: 0,
+      stats: { maxHp: 0, atk: 0, def: 0, spd: 0 },
+      moves: [],
+      benchPassive: { name: '2× Coaching Assist', desc: 'Instant +50% Attack & +2 Energy when drawn!' },
+      imageUrl: isSafeImageUrl(card.imageUrl) ? card.imageUrl : null,
+    };
+  }
+
   const maxHp = clampNum(card.stats?.maxHp, 60, 260, 120);
   const currentHp = clampNum(card.currentHp ?? maxHp, 0, maxHp, maxHp);
 
   return {
     id: cleanText(card.id, 48, `remote_${Math.random().toString(36).slice(2, 8)}`),
-    cardType: card.cardType === 'coach' ? 'coach' : 'athlete',
+    cardType: 'athlete',
     name: cleanText(card.name, 36, 'Friend Athlete'),
     sport,
     team: cleanText(card.team, 28, 'Rival'),
@@ -91,7 +114,8 @@ export function sanitizeRemoteCard(card) {
     rarity: cleanText(card.rarity, 18, 'Starter'),
     ovr: clampNum(card.ovr, 1, 99, 75),
     level: clampNum(card.level, 1, 50, 1),
-    xp: 0,
+    xp: clampNum(card.xp, 0, 100000, 0),
+    rawStats: card.rawStats && typeof card.rawStats === 'object' ? { ...card.rawStats } : undefined,
     stats: {
       maxHp,
       atk: clampNum(card.stats?.atk, 10, 90, 32),
@@ -340,6 +364,8 @@ export class FriendRoomClient {
       this.onStatus(`Connection interrupted (${this.roomCode}). Try reconnecting.`);
     });
     conn.on('close', () => {
+      // Ignore stale close events from an intentionally disconnected previous session
+      if (this.conn !== conn) return;
       this.disconnect();
       this.onDisconnected();
     });
@@ -359,24 +385,28 @@ export class FriendRoomClient {
       clearTimeout(this._connectTimer);
       this._connectTimer = null;
     }
-    if (this.bc && this.locked) {
-      try {
-        this.bc.postMessage({ _ctrl: 'LOCAL_LEAVE' });
-      } catch {}
-    }
-    try {
-      this.conn?.close();
-    } catch {}
-    try {
-      this.peer?.destroy();
-    } catch {}
-    try {
-      this.bc?.close();
-    } catch {}
+    const oldConn = this.conn;
+    const oldPeer = this.peer;
+    const oldBc = this.bc;
     this.conn = null;
     this.peer = null;
     this.bc = null;
     this.locked = false;
     this.transport = null;
+
+    if (oldBc) {
+      try {
+        oldBc.postMessage({ _ctrl: 'LOCAL_LEAVE' });
+      } catch {}
+      try {
+        oldBc.close();
+      } catch {}
+    }
+    try {
+      oldConn?.close();
+    } catch {}
+    try {
+      oldPeer?.destroy();
+    } catch {}
   }
 }

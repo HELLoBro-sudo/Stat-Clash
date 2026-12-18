@@ -3910,3 +3910,162 @@ body.is-battle-fullscreen .main-content {
   opacity: 1;
   border-color: var(--accent);
 }
+
+
+/* Career Rank Strip, Daily Bounties & Post-Match MVP Box Score */
+.career-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.65);
+  border: 1px solid rgba(197, 162, 111, 0.3);
+  font-size: 0.76rem;
+}
+
+.career-rank-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.career-rank-name {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--champ-gold-hi);
+}
+
+.career-stats-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.streak-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(249, 115, 22, 0.18);
+  border: 1px solid rgba(249, 115, 22, 0.55);
+  color: #fdba74;
+  font-size: 0.7rem;
+}
+
+.bounties-card {
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bounties-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.76rem;
+}
+
+.bounties-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bounty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(20, 24, 31, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.bounty-row.is-done {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.bounty-prog {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+
+.bounty-row.is-done .bounty-prog {
+  color: #4ade80;
+}
+
+.result-mvp-box {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: left;
+}
+
+.mvp-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(197, 162, 111, 0.12);
+  border: 1px solid rgba(197, 162, 111, 0.45);
+  font-size: 0.78rem;
+}
+
+.mvp-banner img {
+  width: 34px;
+  height: 44px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.xp-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.72rem;
+}
+
+.xp-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.xp-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+
+.xp-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0ea5e9, #10b981);
+}
+
+.lvl-up-pill {
+  font-size: 0.64rem;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #facc15;
+  color: #0f172a;
+}

@@ -273,18 +273,55 @@ export function ensureStarterDeckInRoster() {
 
 export function awardXpToCards(cardIds, xpAmount) {
   const roster = loadRoster();
+  const summary = [];
   const updated = roster.map((card) => {
-    if (!cardIds.includes(card.id)) return card;
-    const newXp = (card.xp || 0) + xpAmount;
+    if (!cardIds.includes(card.id) || card.cardType === 'coach') return card;
+    const oldXp = card.xp || 0;
+    const oldLevel = card.level || 1;
+    const oldOvr = card.ovr || 70;
+    const newXp = oldXp + xpAmount;
     const newLevel = 1 + Math.floor(newXp / 100);
-    return translateStatsToCard({
-      ...card,
-      xp: newXp,
-      level: newLevel,
+    let nextCard;
+    if (card.rawStats && Object.keys(card.rawStats).length > 0) {
+      nextCard = translateStatsToCard({
+        ...card,
+        xp: newXp,
+        level: newLevel,
+      });
+    } else {
+      // Imported cards without rawStats scale cleanly without resetting stats
+      const scale = newLevel > oldLevel ? Math.pow(1.03, newLevel - oldLevel) : 1;
+      nextCard = {
+        ...card,
+        xp: newXp,
+        level: newLevel,
+        stats: {
+          maxHp: Math.round((card.stats?.maxHp || 110) * scale),
+          atk: Math.round((card.stats?.atk || 30) * scale),
+          def: Math.round((card.stats?.def || 20) * scale),
+          spd: Math.round((card.stats?.spd || 25) * scale),
+        },
+      };
+    }
+    nextCard.verified = card.verified;
+    nextCard.scanHash = card.scanHash;
+    summary.push({
+      id: card.id,
+      name: card.name,
+      sport: card.sport,
+      imageUrl: card.imageUrl,
+      oldXp,
+      newXp,
+      oldLevel,
+      newLevel,
+      oldOvr,
+      newOvr: nextCard.ovr,
+      leveledUp: newLevel > oldLevel,
     });
+    return nextCard;
   });
   saveRoster(updated);
-  return updated;
+  return { roster: updated, summary };
 }
 
 /**

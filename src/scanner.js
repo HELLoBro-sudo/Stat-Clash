@@ -844,14 +844,20 @@ export function parseStatLine(text, sportHint = null) {
   const clean = rawText.replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
   const upper = clean.toUpperCase();
 
-  // Auto-detect sport from trading card column headers or keywords
+  // Auto-detect sport from trading card column headers or keywords (check Hockey before Basketball 'PPG')
   let detectedSport = sportHint;
   if (!detectedSport) {
-    if (/\b(PPG|RPG|APG|BPG|SPG|NBA|WNBA|FG%|3P%|REB|AST)\b/.test(upper)) detectedSport = 'basketball';
-    else if (/\b(AVG|HR|RBI|SB|OBP|SLG|MLB|ERA|BA|AB)\b/.test(upper)) detectedSport = 'baseball';
-    else if (/\b(YDS|TD|TDS|TKL|SCK|QBR|YPC|NFL|REC|ATT|COMP|RUSH)\b/.test(upper)) detectedSport = 'football';
-    else if (/\b(TOI|PIM|NHL|SOG|HIT|BLK|SHG|PPG)\b/.test(upper) && /\b(G|A|PTS)\b/.test(upper)) detectedSport = 'hockey';
-    else detectedSport = 'basketball';
+    if (/\b(TOI|PIM|NHL|SOG|SHG)\b/.test(upper) || (/\b(HIT|BLK)\b/.test(upper) && /\bG\b/.test(upper) && /\bA\b/.test(upper))) {
+      detectedSport = 'hockey';
+    } else if (/\b(PPG|RPG|APG|BPG|SPG|NBA|WNBA|REB|AST)\b/.test(upper) || /FG%|3P%/.test(upper)) {
+      detectedSport = 'basketball';
+    } else if (/\b(AVG|HR|RBI|SB|OBP|SLG|MLB|ERA|BA|AB)\b/.test(upper)) {
+      detectedSport = 'baseball';
+    } else if (/\b(YDS|TD|TDS|TKL|SCK|QBR|YPC|NFL|REC|ATT|COMP|RUSH)\b/.test(upper)) {
+      detectedSport = 'football';
+    } else {
+      detectedSport = 'basketball';
+    }
   }
 
   // Extract 4-digit card year if present

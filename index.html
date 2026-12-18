@@ -54,6 +54,9 @@
               <p class="muted">Scan your sports cards or battle with a custom 20-card deck. First to 6 Trophies wins.</p>
             </div>
 
+            <!-- Career Rank & Hot Streak Strip -->
+            <div id="career-strip" class="career-strip" aria-label="Career rank and win streak"></div>
+
             <div class="menu-actions">
               <label class="menu-deck-picker">
                 <span>🗂️ Active Battle Deck</span>
@@ -91,6 +94,15 @@
                 </div>
                 <p id="menu-friend-status" class="ocr-status" style="margin:6px 0 0;"></p>
               </div>
+            </div>
+
+            <!-- Daily Gameday Bounties -->
+            <div class="bounties-card">
+              <div class="bounties-header">
+                <strong>🎯 Daily Gameday Bounties</strong>
+                <span class="muted" style="margin:0;font-size:0.68rem;">Resets daily</span>
+              </div>
+              <div id="daily-bounties-list" class="bounties-list"></div>
             </div>
 
             <div class="menu-quick-links">
@@ -207,7 +219,7 @@
             <button id="btn-open-chat" class="pill-btn chat-pill-btn" type="button" hidden>
               💬 Chat <span id="chat-unread-dot" class="unread-dot" hidden></span>
             </button>
-            <button id="btn-end-turn" class="end-turn-btn" type="button">End Turn (+1 ⚡)</button>
+            <button id="btn-end-turn" class="end-turn-btn" type="button">End Turn</button>
           </div>
           </div>
         </section>
@@ -329,7 +341,7 @@
                   <div class="form-grid-2">
                     <label class="field">
                       <span>Athlete Name</span>
-                      <input id="input-name" type="text" placeholder="Scanned Athlete" required />
+                      <input id="input-name" type="text" placeholder="Scanned Athlete" />
                     </label>
                     <label class="field">
                       <span>Team</span>
@@ -361,7 +373,7 @@
             <div class="binder-header">
               <div>
                 <h2>Your Card Binder</h2>
-                <p class="muted">Includes an 8-card Default Starter Deck ready to play—or scan your own cards anytime. Tap up to 4 cards for your Battle Lineup.</p>
+                <p class="muted">Includes a 20-card Default Starter Deck + Coach Cards ready to play—or scan your own cards anytime. Tap up to 4 Athletes to pin your opening hand.</p>
               </div>
               <span id="lineup-count" class="pill-badge">4 / 4 Selected</span>
             </div>
@@ -697,6 +709,7 @@
         <div id="result-icon" class="result-icon">🏆</div>
         <h2 id="result-title">Victory!</h2>
         <p id="result-desc" class="muted"></p>
+        <div id="result-mvp-box" class="result-mvp-box"></div>
         <div class="dialog-actions">
           <button id="btn-dialog-rematch" class="action-btn primary" type="button">Play Again</button>
           <button id="btn-dialog-scan" class="action-btn secondary" type="button">Scan New Card</button>

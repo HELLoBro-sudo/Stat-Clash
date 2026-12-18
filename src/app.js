@@ -45,6 +45,13 @@ import {
   runCardOCR,
 } from './scanner.js';
 import { FriendRoomClient, sanitizeRemoteCard } from './multiplayer.js';
+import {
+  loadProfile,
+  getRankInfo,
+  loadDailyBounties,
+  recordBountyProgress,
+  recordMatchOutcome,
+} from './progression.js';
 
 const DICE_GLYPHS = { 1: '⚀', 2: '⚁', 3: '⚂', 4: '⚃', 5: '⚄', 6: '⚅' };
 const DICE_FACE_ROTATIONS = {
@@ -223,8 +230,18 @@ function resetTurnTimer() {
     if (turnSecondsLeft <= 0 && battle.turn === 'player' && !battle.busy) {
       const atkDlg = $('attack-command-dialog');
       if (atkDlg?.open) atkDlg.close();
+      // If active card was KO'd and player timed out before tagging in, auto-promote a bench/deck athlete
+      if (!battle.playerActive || battle.playerActive.currentHp <= 0) {
+        if (battle.playerBench.length > 0) {
+          handleSwitch(0);
+        } else if (battle.playerDeck.length > 0) {
+          handleDrawToBench();
+        }
+      }
+      if (battle.over) return;
+      commitStagedCoachCardsToFriend();
       battle.pendingDiceRoll = null;
-      battle.log = '⏱️ Time expired! Turn auto-ended (+1 ⚡ banked).';
+      battle.log = '⏱️ Time expired! Turn auto-ended.';
       if (friendMode && friendClient?.isConnected) {
         friendClient.send({ type: 'ACTION_END_TURN' });
       }
@@ -433,6 +450,8 @@ function switchTab(tabName) {
 
 // --- Battle Engine Controller ---
 let coinFlipActive = false;
+let coinOverlayTimer = null;
+let cpuTurnTimer = null;
 
 function runOpeningCoinFlip() {
   coinFlipActive = true;
@@ -582,9 +601,66 @@ function buildTwentyCardDeck(preferredIds, pool) {
   return [...opening4, ...remainingPool].map(cloneForBattle);
 }
 
+function renderStartMenuProgression() {
+  const strip = $('career-strip');
+  if (strip) {
+    const p = loadProfile();
+    const { current, next } = getRankInfo(p.careerPts);
+    const streakHtml =
+      p.currentStreak >= 2
+        ? `<span class="streak-chip">🔥 ${p.currentStreak} Streak</span>`
+        : '';
+    strip.innerHTML = `
+      <div class="career-rank-left">
+        <span>${current.icon}</span>
+        <div>
+          <div class="career-rank-name">${current.name}</div>
+          <div style="font-size:0.64rem;color:var(--muted);">${p.careerPts} pts${next ? ` • ${next.minPts - p.careerPts} to ${next.name}` : ' • MAX'}</div>
+        </div>
+      </div>
+      <div class="career-stats-right">
+        ${streakHtml}
+        <span>${p.wins}W–${p.losses}L</span>
+      </div>
+    `;
+  }
+
+  const list = $('daily-bounties-list');
+  if (list) {
+    const bData = loadDailyBounties();
+    list.innerHTML = bData.items
+      .map(
+        (b) => `
+        <div class="bounty-row ${b.claimed ? 'is-done' : ''}">
+          <span>${b.claimed ? '✅' : '○'} <strong>${escapeHtml(b.title)}:</strong> ${escapeHtml(b.desc)}</span>
+          <span class="bounty-prog">${b.claimed ? `+${b.rewardPts} pts` : `${b.progress}/${b.target}`}</span>
+        </div>
+      `
+      )
+      .join('');
+  }
+}
+
+function cancelPendingBattleTimers() {
+  if (activeClashDismiss) activeClashDismiss();
+  if (coinOverlayTimer) {
+    clearTimeout(coinOverlayTimer);
+    coinOverlayTimer = null;
+  }
+  if (cpuTurnTimer) {
+    clearTimeout(cpuTurnTimer);
+    cpuTurnTimer = null;
+  }
+  coinFlipActive = false;
+  if ($('coin-overlay')) $('coin-overlay').hidden = true;
+  if ($('dice-toss-overlay')) $('dice-toss-overlay').hidden = true;
+}
+
 function showStartMenu() {
+  cancelPendingBattleTimers();
   stopTurnTimer();
   renderActiveDeckSelect();
+  renderStartMenuProgression();
   $('start-menu-screen').hidden = false;
   $('battle-arena-wrapper').hidden = true;
   updateBattleFullscreenHeader(false);
@@ -594,13 +670,12 @@ function showStartMenu() {
 function showBattleArena() {
   $('start-menu-screen').hidden = true;
   $('battle-arena-wrapper').hidden = false;
+  switchTab('battle');
   updateBattleFullscreenHeader(true);
 }
 
 function startNewMatch() {
-  if (activeClashDismiss) {
-    activeClashDismiss();
-  }
+  cancelPendingBattleTimers();
   showBattleArena();
   const fullPlayerDeck = buildTwentyCardDeck(selectedLineupIds, roster);
   const fullCpuDeck = shuffleCards(OPPONENT_DECK).slice(0, DECK_SIZE).map(cloneForBattle);
@@ -619,6 +694,7 @@ function startNewMatch() {
     cpuTrophies: [],
 
     usedCardIds: new Set(fullPlayerDeck.slice(0, 4).map((c) => c.id)),
+    matchStats: { dmgByCard: {}, kosByCard: {}, maxHit: 0 },
     turn: 'player',
     playerEnergy: 2,
     cpuEnergy: 2,
@@ -1047,7 +1123,8 @@ function animateDiceRoll(onComplete) {
 function openAttackModal() {
   if (!battle || battle.over || battle.busy || battle.turn !== 'player') return;
   const pActive = getActive('player');
-  if (!pActive || pActive.currentHp <= 0) return;
+  const cActive = getActive('cpu');
+  if (!pActive || pActive.currentHp <= 0 || !cActive || cActive.currentHp <= 0) return;
   renderBattle();
   const dlg = $('attack-command-dialog');
   if (!dlg.open) dlg.showModal();
@@ -1069,6 +1146,10 @@ function handleManualDiceRoll() {
 let activeClashDismiss = null;
 
 function playCardClashAnimation({ attacker, defender, move, result, onDone }) {
+  // Never overlap two clash overlays — cleanly finish any prior clash first
+  if (activeClashDismiss) {
+    activeClashDismiss();
+  }
   const overlay = $('clash-overlay');
   const headlineEl = $('clash-headline');
   const leftEl = $('clash-attacker');
@@ -1234,6 +1315,14 @@ function executePlayerMove(moveIdx, diceRoll) {
       triggerHaptic(result.isCrit || result.diceRoll.face === 6 ? [30, 20, 70] : 40);
       if (result.isCrit || result.diceRoll.face === 6) triggerBoardCritShake();
 
+      // Track match MVP & Daily Bounty progress
+      if (battle.matchStats) {
+        battle.matchStats.dmgByCard[pActive.id] = (battle.matchStats.dmgByCard[pActive.id] || 0) + result.damage;
+        if (result.damage > battle.matchStats.maxHit) battle.matchStats.maxHit = result.damage;
+      }
+      if (result.matchup.mult > 1) recordBountyProgress('superEffective', 1);
+      if (result.isCrit || result.diceRoll.face === 6) recordBountyProgress('bigRolls', 1);
+
       const tags = [];
       if (result.matchup.mult > 1) tags.push('Super Effective!');
       if (result.matchup.mult < 1) tags.push('Resisted');
@@ -1247,6 +1336,10 @@ function executePlayerMove(moveIdx, diceRoll) {
       if (cActive.currentHp <= 0) {
         battle.playerTrophies.push(cActive);
         battle.cpuGrave.push(cActive);
+        if (battle.matchStats) {
+          battle.matchStats.kosByCard[pActive.id] = (battle.matchStats.kosByCard[pActive.id] || 0) + 1;
+        }
+        recordBountyProgress('trophies', 1);
         battle.log += ` 🏆 Captured ${cActive.name} as Trophy #${battle.playerTrophies.length}!`;
 
         if (battle.playerTrophies.length >= TROPHIES_TO_WIN) {
@@ -1304,6 +1397,15 @@ function handlePlayerMove(moveIdx) {
   }
 }
 
+function commitStagedCoachCardsToFriend() {
+  if (friendMode && friendClient?.isConnected && battle?.stagedCoachIds?.length) {
+    for (const s of battle.stagedCoachIds) {
+      friendClient.send({ type: 'ACTION_COACH', coachId: s.id });
+    }
+  }
+  if (battle) battle.stagedCoachIds = [];
+}
+
 function handleCoachCard(coachId) {
   const card = COACH_CARDS.find((c) => c.id === coachId);
   const pActive = getActive('player');
@@ -1311,12 +1413,13 @@ function handleCoachCard(coachId) {
 
   if (!battle.stagedCoachIds) battle.stagedCoachIds = [];
   const existingIdx = battle.stagedCoachIds.findIndex((s) => s.id === coachId);
+  const minMoveCost = pActive.moves?.length ? Math.min(...pActive.moves.map((m) => m.cost)) : 1;
 
   // Toggle OFF (Remove / Undo) if already staged this turn!
   if (existingIdx !== -1) {
     const entry = battle.stagedCoachIds[existingIdx];
-    // Prevent undoing Fresh Legs if its bonus energy was already spent on another card
-    if (card.effect === 'energy' && battle.playerEnergy < entry.energyDelta) {
+    // Prevent undoing Fresh Legs if it would leave you with less than minMoveCost Energy
+    if (card.effect === 'energy' && battle.playerEnergy - entry.energyDelta < minMoveCost) {
       battle.log = `Remove other Coach Cards first before undoing Fresh Legs.`;
       renderBattle();
       return;
@@ -1340,7 +1443,6 @@ function handleCoachCard(coachId) {
   }
 
   // Guard: never spend Energy on a Coach Card if it leaves < 1 Energy to attack
-  const minMoveCost = pActive.moves?.length ? Math.min(...pActive.moves.map((m) => m.cost)) : 1;
   if (card.cost > 0 && battle.playerEnergy - card.cost < minMoveCost) return;
   if (battle.playerEnergy < card.cost) return;
 
@@ -1392,6 +1494,9 @@ function handleSwitch(benchIdx) {
   battle.usedCardIds.add(nextCard.id);
   battle.pendingDiceRoll = null;
 
+  if (!freeSwitch) {
+    commitStagedCoachCardsToFriend();
+  }
   if (friendMode && friendClient?.isConnected) {
     friendClient.send({ type: 'ACTION_TAG', benchIdx, freeSwitch });
   }
@@ -1420,6 +1525,7 @@ function handleDrawToBench() {
     battle.playerGrave.unshift(drawn);
     battle.playerAtkBoost += 0.50;
     battle.playerEnergy = Math.min(5, battle.playerEnergy + 2);
+    recordBountyProgress('coachBoosts', 1);
     battle.log = `📋 Pulled ${drawn.name} (Coach Card)! Instant 2× Coaching Assist (+50% next attack & +2 ⚡)! Tap Deck again to draw a player.`;
     if (friendMode && friendClient?.isConnected) {
       friendClient.send({ type: 'ACTION_DRAW' });
@@ -1463,6 +1569,7 @@ function handleMillForCoachBoost() {
 
   battle.playerAtkBoost += 0.25;
   battle.playerEnergy = Math.min(5, battle.playerEnergy + 1);
+  recordBountyProgress('coachBoosts', 1);
   battle.log = `🚪 Sent ${discarded1.name} & ${discarded2.name} to the Locker Room → Coaching Boost! (+25% next attack & +1 ⚡)`;
   if (friendMode && friendClient?.isConnected) {
     friendClient.send({ type: 'ACTION_MILL' });
@@ -1501,12 +1608,7 @@ function openGraveyardModal() {
 
 function endPlayerTurn() {
   if (battle.over) return;
-  if (friendMode && friendClient?.isConnected && battle.stagedCoachIds?.length) {
-    for (const s of battle.stagedCoachIds) {
-      friendClient.send({ type: 'ACTION_COACH', coachId: s.id });
-    }
-  }
-  battle.stagedCoachIds = [];
+  commitStagedCoachCardsToFriend();
   battle.turn = 'cpu';
   battle.busy = true;
   resetTurnTimer();
@@ -1518,7 +1620,8 @@ function endPlayerTurn() {
     return;
   }
 
-  setTimeout(() => {
+  cpuTurnTimer = setTimeout(() => {
+    cpuTurnTimer = null;
     runCpuTurn();
   }, 750);
 }
@@ -1611,9 +1714,65 @@ function finishMatch(playerWon, reason = 'trophies') {
   stopTurnTimer();
   rematchRequestedByMe = false;
   rematchRequestedByFriend = false;
-  const xpGain = playerWon ? 50 : 20;
-  roster = awardXpToCards([...battle.usedCardIds], xpGain);
+
+  const outcome = recordMatchOutcome({
+    playerWon,
+    trophiesCaptured: battle.playerTrophies.length,
+  });
+  const xpGain = (playerWon ? 50 : 20) + outcome.streakBonusXp;
+  const xpResult = awardXpToCards([...battle.usedCardIds], xpGain);
+  roster = xpResult.roster;
   renderBattle();
+
+  // Compute Match MVP & Level-Up Box Score
+  const mvpBox = $('result-mvp-box');
+  if (mvpBox) {
+    const dmgMap = battle.matchStats?.dmgByCard || {};
+    const koMap = battle.matchStats?.kosByCard || {};
+    let mvpCard = null;
+    let bestScore = -1;
+    for (const s of xpResult.summary) {
+      const score = (dmgMap[s.id] || 0) + (koMap[s.id] || 0) * 60;
+      if (score > bestScore) {
+        bestScore = score;
+        mvpCard = s;
+      }
+    }
+
+    const parts = [];
+    if (mvpCard) {
+      const mvpDmg = dmgMap[mvpCard.id] || 0;
+      const mvpKos = koMap[mvpCard.id] || 0;
+      parts.push(`
+        <div class="mvp-banner">
+          ${mvpCard.imageUrl ? `<img src="${mvpCard.imageUrl}" alt="${escapeHtml(mvpCard.name)}" />` : `<span>🏆</span>`}
+          <div>
+            <strong>⭐ Match MVP: ${escapeHtml(mvpCard.name)}</strong>
+            <div class="card-sub">${mvpDmg} Total DMG • ${mvpKos} KOs • +${outcome.ptsEarned} Career Pts</div>
+          </div>
+        </div>
+      `);
+    }
+
+    if (xpResult.summary.some((s) => s.leveledUp)) {
+      playDiceSfx('land', 6);
+      triggerHaptic([25, 30, 60]);
+    }
+
+    for (const s of xpResult.summary.slice(0, 4)) {
+      const pct = s.newXp % 100 === 0 && s.newXp > 0 ? 100 : s.newXp % 100;
+      parts.push(`
+        <div class="xp-row">
+          <div class="xp-row-top">
+            <span><strong>${escapeHtml(s.name)}</strong> (Lv.${s.newLevel})</span>
+            <span>${s.leveledUp ? `<span class="lvl-up-pill">⬆️ LEVEL UP!</span>` : `+${xpGain} XP (${pct}/100)`}</span>
+          </div>
+          <div class="xp-bar-track"><div class="xp-bar-fill" style="width:${pct}%"></div></div>
+        </div>
+      `);
+    }
+    mvpBox.innerHTML = parts.join('');
+  }
 
   $('btn-dialog-rematch').disabled = false;
   $('btn-dialog-rematch').textContent = friendMode ? 'Request Rematch' : 'Play Again';
@@ -1622,12 +1781,12 @@ function finishMatch(playerWon, reason = 'trophies') {
   if (reason === 'deckout') {
     $('result-title').textContent = playerWon ? `${oppWord} Deck-Out Victory!` : 'Deck-Out Loss!';
     $('result-desc').textContent = playerWon
-      ? `${oppWord} ran through all 20 cards in their deck! Your fielded athletes earned +${xpGain} XP.`
+      ? `${oppWord} ran through all 20 cards in their deck! (+${xpGain} XP${outcome.streakBonusXp ? ' incl. Hot Streak!' : ''})`
       : `You ran through all 20 cards in your deck — automatic loss! Your fielded athletes still earned +${xpGain} XP.`;
   } else {
     $('result-title').textContent = playerWon ? '6-Trophy Victory!' : `${oppWord} Wins!`;
     $('result-desc').textContent = playerWon
-      ? `You collected ${battle.playerTrophies.length} Trophies! Every athlete you fielded earned +${xpGain} XP.`
+      ? `You collected ${battle.playerTrophies.length} Trophies! Streak: ${outcome.profile.currentStreak}W (+${xpGain} XP)`
       : `${oppWord} reached ${battle.cpuTrophies.length} Trophies first. Your fielded athletes still earned +${xpGain} XP.`;
   }
   $('result-dialog').showModal();
@@ -1800,6 +1959,10 @@ function setWizardStep(stepNum) {
 
 function resetScanWizard() {
   stopScannerCamera();
+  scanCardType = 'athlete';
+  $('btn-type-athlete')?.classList.add('is-active');
+  $('btn-type-coach')?.classList.remove('is-active');
+  if ($('btn-wiz-to-step2')) $('btn-wiz-to-step2').textContent = 'Next: Scan Back →';
   scanFrontImageUrl = null;
   scanBackImageUrl = null;
   scanBackOcrDataUrl = null;
@@ -2172,6 +2335,7 @@ function finalizeFriendBattleStart(firstPlayerRole, outcomeLabel = '🪙') {
     cpuTrophies: [],
 
     usedCardIds: new Set(playerDeck.slice(0, 4).map((c) => c.id)),
+    matchStats: { dmgByCard: {}, kosByCard: {}, maxHit: 0 },
     turn: iGoFirst ? 'player' : 'cpu',
     playerEnergy: 2,
     cpuEnergy: 2,
@@ -2208,8 +2372,11 @@ function handleRemoteFriendMessage(msg) {
   if (msg.type === 'REMATCH_REQUEST') {
     rematchRequestedByFriend = true;
     if (rematchRequestedByMe) {
-      friendClient.send({ type: 'REMATCH_ACCEPT' });
-      startFriendMatchHandshake(friendClient.role);
+      // Only host initiates handshake on simultaneous request to prevent double-handshake race
+      if (friendClient.role === 'host') {
+        friendClient.send({ type: 'REMATCH_ACCEPT' });
+        startFriendMatchHandshake(friendClient.role);
+      }
     } else {
       $('result-desc').textContent = '🔄 Your friend wants a rematch! Tap Accept Rematch to play again.';
       $('btn-dialog-rematch').textContent = 'Accept Rematch';
@@ -2283,11 +2450,11 @@ function handleRemoteFriendMessage(msg) {
       cActive.currentHp = Math.min(cActive.stats.maxHp, cActive.currentHp + card.value);
       battle.log = `Friend played Timeout (+${card.value} HP).`;
     } else if (card.effect === 'boost_atk') {
-      battle.cpuAtkBoost = card.value;
-      battle.log = `Friend played Clutch Play (+30% next attack).`;
+      battle.cpuAtkBoost = +(battle.cpuAtkBoost + card.value).toFixed(4);
+      battle.log = `Friend played Clutch Play (+${Math.round(battle.cpuAtkBoost * 100)}% total ATK).`;
     } else if (card.effect === 'shield') {
-      battle.cpuShield = card.value;
-      battle.log = `Friend played Double Team (-35% incoming damage).`;
+      battle.cpuShield = Math.min(0.6, +(battle.cpuShield + card.value).toFixed(4));
+      battle.log = `Friend played Double Team (-${Math.round(battle.cpuShield * 100)}% incoming damage).`;
     }
     renderBattle();
     return;
@@ -2835,7 +3002,12 @@ function initEvents() {
     closeNavMenu();
     switchTab('battle');
     if (friendMode && friendClient?.isConnected) {
-      startFriendMatchHandshake(friendClient.role);
+      rematchRequestedByMe = true;
+      friendClient.send({ type: 'REMATCH_REQUEST' });
+      if (battle) {
+        battle.log = '🔄 Sent rematch request to Friend...';
+        renderBattle();
+      }
     } else {
       startNewMatch();
     }
@@ -2878,10 +3050,16 @@ function initEvents() {
   $('btn-leave-friend').addEventListener('click', () => {
     friendClient.disconnect();
     friendMode = false;
-    $('btn-friend-match').textContent = '👥 Friend Code';
+    stopTurnTimer();
+    $('btn-friend-match').textContent = '👥 Friend Code / Multiplayer';
     $('btn-friend-match').classList.remove('is-live');
+    if ($('live-friend-badge')) $('live-friend-badge').hidden = true;
+    $('btn-open-chat').hidden = true;
+    $('chat-unread-dot').hidden = true;
     $('room-code-display').hidden = true;
     $('btn-copy-code').hidden = true;
+    $('menu-room-code-display').hidden = true;
+    $('btn-menu-copy-code').hidden = true;
     $('btn-leave-friend').hidden = true;
     $('friend-dialog').close();
     startNewMatch();
@@ -2890,8 +3068,9 @@ function initEvents() {
   $('btn-roll-dice')?.addEventListener('click', handleManualDiceRoll);
 
   $('btn-end-turn').addEventListener('click', () => {
+    commitStagedCoachCardsToFriend();
     battle.pendingDiceRoll = null;
-    battle.log = 'You ended your turn to bank Energy.';
+    battle.log = 'You ended your turn.';
     if (friendMode && friendClient?.isConnected) {
       friendClient.send({ type: 'ACTION_END_TURN' });
     }
@@ -3107,14 +3286,20 @@ function initEvents() {
   $('file-front-input').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    stopScannerCamera();
-    scanFrontImageUrl = await compressImageSource(file, 420, 0.84);
-    $('front-placeholder').hidden = true;
-    $('scan-front-img').src = scanFrontImageUrl;
-    $('scan-front-img').hidden = false;
-    $('btn-wiz-front-cam').hidden = true;
-    $('btn-wiz-front-retake').hidden = false;
-    $('btn-wiz-to-step2').hidden = false;
+    try {
+      stopScannerCamera();
+      scanFrontImageUrl = await compressImageSource(file, 420, 0.84);
+      $('front-placeholder').hidden = true;
+      $('scan-front-img').src = scanFrontImageUrl;
+      $('scan-front-img').hidden = false;
+      $('btn-wiz-front-cam').hidden = true;
+      $('btn-wiz-front-retake').hidden = false;
+      $('btn-wiz-to-step2').hidden = false;
+    } catch (err) {
+      $('ocr-status').textContent = err.message || 'Could not load front photo.';
+    } finally {
+      e.target.value = '';
+    }
   });
 
   $('btn-type-athlete').addEventListener('click', () => {
@@ -3155,6 +3340,7 @@ function initEvents() {
     if (!file) return;
     stopScannerCamera();
     await processBackOfCardForStats(file);
+    e.target.value = '';
   });
 
   $('btn-wiz-rescan').addEventListener('click', () => setWizardStep(2));
@@ -3184,6 +3370,7 @@ function initEvents() {
     e.preventDefault();
     const newCard = collectScanCard();
     roster = addCardToRoster(newCard);
+    recordBountyProgress('scans', 1);
     selectedLineupIds = [newCard.id, ...selectedLineupIds.filter((id) => id !== newCard.id)].slice(0, 4);
     resetScanWizard();
     $('scan-saved-desc').textContent = `${newCard.name} (${SPORTS[newCard.sport].icon} OVR ${newCard.ovr}) has been added to your Binder. What would you like to do next?`;
@@ -3266,6 +3453,8 @@ function initEvents() {
     const wrap = e.target.closest('[data-binder-id]');
     if (!wrap) return;
     const id = wrap.dataset.binderId;
+    const targetCard = roster.find((c) => c.id === id);
+    if (targetCard?.cardType === 'coach') return; // Coach cards always shuffle into the 16-card draw pile
     if (selectedLineupIds.includes(id)) {
       selectedLineupIds = selectedLineupIds.filter((x) => x !== id);
     } else if (selectedLineupIds.length < 4) {
