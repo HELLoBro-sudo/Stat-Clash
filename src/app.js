@@ -427,7 +427,20 @@ function openCardInspector(card) {
   // Reset flip state to front
   const flipInner = $('inspect-flip-inner');
   if (flipInner) flipInner.classList.remove('is-flipped');
-  if ($('btn-flip-inspect')) $('btn-flip-inspect').textContent = '🔄 Flip to Back';
+
+  // Pin-to-Lineup button (only for Binder athletes outside active battle)
+  const pinBtn = $('btn-pin-inspect-card');
+  if (pinBtn) {
+    const inBinder =
+      card.cardType !== 'coach' &&
+      roster.some((c) => c.id === card.id) &&
+      !document.body.classList.contains('is-battle-fullscreen');
+    pinBtn.hidden = !inBinder;
+    if (inBinder) {
+      const isPinned = selectedLineupIds.includes(card.id);
+      pinBtn.textContent = isPinned ? '📌 Unpin from Opening 4' : '📌 Pin to Opening 4';
+    }
+  }
 
   // Graded Acrylic Slab Header
   const slabEl = $('inspect-slab-header');
@@ -2460,9 +2473,6 @@ function renderBinder() {
         <div class="binder-card-wrap ${isSelected ? 'is-selected' : ''}" data-binder-id="${card.id}">
           ${isSelected ? `<span class="lineup-tag">${tag}</span>` : ''}
           ${renderCardMarkup(card, { showHp: false })}
-          <button type="button" class="binder-inspect-cta" data-binder-inspect="${card.id}" aria-label="Inspect ${escapeHtml(card.name)}">
-            🔍 ${binderNinePocket ? 'Inspect' : 'Inspect & Flip'}
-          </button>
         </div>
       `;
     })
@@ -3752,13 +3762,41 @@ function initEvents() {
     startWizardCamera(1);
   });
 
-  // 3D Flip-to-Back Slab Inspector & Delete Card
-  $('btn-flip-inspect')?.addEventListener('click', () => {
+  // 3D Flip-to-Back via Double-Tap / Double-Click on the zoomed card
+  const toggleInspectFlip = () => {
     const inner = $('inspect-flip-inner');
     if (!inner) return;
-    const flipped = inner.classList.toggle('is-flipped');
-    $('btn-flip-inspect').textContent = flipped ? '🔄 Flip to Front' : '🔄 Flip to Back';
+    inner.classList.toggle('is-flipped');
     triggerHaptic(8);
+  };
+  let lastInspectTapT = 0;
+  $('inspect-flip-stage')?.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    toggleInspectFlip();
+  });
+  $('inspect-flip-stage')?.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    if (now - lastInspectTapT < 320) {
+      e.preventDefault();
+      lastInspectTapT = 0;
+      toggleInspectFlip();
+    } else {
+      lastInspectTapT = now;
+    }
+  });
+
+  $('btn-pin-inspect-card')?.addEventListener('click', () => {
+    if (!inspectedCardId) return;
+    if (selectedLineupIds.includes(inspectedCardId)) {
+      selectedLineupIds = selectedLineupIds.filter((x) => x !== inspectedCardId);
+    } else if (selectedLineupIds.length < 4) {
+      selectedLineupIds = [...selectedLineupIds, inspectedCardId];
+    } else {
+      selectedLineupIds = [inspectedCardId, ...selectedLineupIds.slice(0, 3)];
+    }
+    const isPinned = selectedLineupIds.includes(inspectedCardId);
+    $('btn-pin-inspect-card').textContent = isPinned ? '📌 Unpin from Opening 4' : '📌 Pin to Opening 4';
+    renderBinder();
   });
 
   $('btn-delete-inspect-card')?.addEventListener('click', () => {
@@ -3856,28 +3894,10 @@ function initEvents() {
   });
 
   $('binder-grid').addEventListener('click', (e) => {
-    const inspectBtn = e.target.closest('[data-binder-inspect]');
-    if (inspectBtn) {
-      const card = roster.find((c) => c.id === inspectBtn.dataset.binderInspect);
-      if (card) openCardInspector(card);
-      return;
-    }
     const wrap = e.target.closest('[data-binder-id]');
     if (!wrap) return;
-    const id = wrap.dataset.binderId;
-    const targetCard = roster.find((c) => c.id === id);
-    if (targetCard?.cardType === 'coach') {
-      openCardInspector(targetCard);
-      return;
-    }
-    if (selectedLineupIds.includes(id)) {
-      selectedLineupIds = selectedLineupIds.filter((x) => x !== id);
-    } else if (selectedLineupIds.length < 4) {
-      selectedLineupIds = [...selectedLineupIds, id];
-    } else {
-      selectedLineupIds = [id, ...selectedLineupIds.slice(0, 3)];
-    }
-    renderBinder();
+    const targetCard = roster.find((c) => c.id === wrap.dataset.binderId);
+    if (targetCard) openCardInspector(targetCard);
   });
 }
 

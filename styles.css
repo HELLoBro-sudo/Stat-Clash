@@ -4053,35 +4053,30 @@ body.is-battle-fullscreen .main-content {
   margin-bottom: 8px;
   flex-wrap: wrap;
 }
-.binder-inspect-cta {
-  width: 100%;
-  margin-top: 6px;
-  padding: 7px 8px;
-  border-radius: 9px;
-  border: 1px solid rgba(197, 162, 111, 0.55);
-  background: linear-gradient(180deg, rgba(28, 34, 46, 0.96), rgba(14, 18, 26, 0.98));
-  color: #f8fafc;
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.03em;
+.inspect-top-bar {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.inspect-x-btn {
+  position: static !important;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  font-size: 0.95rem;
+}
+.inspect-flip-hint {
+  text-align: center;
+  font-size: 0.72rem;
+  color: #94a3b8;
+  margin: -4px 0 8px;
+  letter-spacing: 0.03em;
+  user-select: none;
+}
+.flip-card-stage {
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
-}
-.binder-inspect-cta:hover,
-.binder-inspect-cta:focus-visible {
-  border-color: #c5a26f;
-  background: linear-gradient(180deg, rgba(197, 162, 111, 0.24), rgba(20, 24, 31, 0.98));
-  transform: translateY(-1px);
-  outline: none;
-}
-.binder-grid.is-nine-pocket .binder-inspect-cta {
-  font-size: 0.66rem;
-  padding: 5px 4px;
-  margin-top: 4px;
+  touch-action: manipulation;
 }
 .binder-grid.is-nine-pocket {
   display: grid;
