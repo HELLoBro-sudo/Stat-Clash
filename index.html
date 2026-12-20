@@ -421,6 +421,19 @@
                 <input id="file-import-binder" type="file" accept=".json,application/json" hidden />
               </label>
             </div>
+            <div class="binder-toolbar">
+              <input id="binder-search" class="career-search-input" type="search" placeholder="Search binder (player, team, year)..." autocomplete="off" />
+              <select id="binder-sort" class="binder-sort-select" aria-label="Sort binder">
+                <option value="ovr">Sort: OVR ↓</option>
+                <option value="level">Sort: Level ↓</option>
+                <option value="rarity">Sort: Rarity ↓</option>
+                <option value="newest">Sort: Newest</option>
+              </select>
+            </div>
+            <div class="binder-view-toggles">
+              <button id="btn-binder-scans-only" class="chip-btn" type="button">📸 My Scans Only</button>
+              <button id="btn-binder-9pocket" class="chip-btn" type="button">🗂️ 9-Pocket View</button>
+            </div>
             <p id="binder-status" class="ocr-status" style="margin:0 0 8px;" aria-live="polite"></p>
             <div id="binder-filters" class="filter-chips"></div>
           </div>
@@ -713,23 +726,36 @@
       </div>
     </dialog>
 
-    <!-- Native Modal Dialog for Full Card Zoom / Inspect -->
+    <!-- Native Modal Dialog for Full Card Zoom / Graded Slab 3D Flip Inspect -->
     <dialog id="card-inspect-dialog" class="result-dialog inspect-dialog">
-      <div id="inspect-card-container"></div>
+      <div id="inspect-slab-header" class="slab-header"></div>
+      <div class="flip-card-stage">
+        <div id="inspect-flip-inner" class="flip-card-inner">
+          <div class="flip-face flip-front">
+            <div id="inspect-card-container"></div>
+          </div>
+          <div class="flip-face flip-back">
+            <div id="inspect-card-back" class="card-stat-back"></div>
+          </div>
+        </div>
+      </div>
       <div id="inspect-card-details" class="inspect-details"></div>
-      <div class="dialog-actions">
-        <button id="btn-close-inspect" class="action-btn secondary full-width" type="button">Close</button>
+      <div class="dialog-actions" style="gap:8px;">
+        <button id="btn-flip-inspect" class="action-btn accent" style="flex:1;" type="button">🔄 Flip to Back</button>
+        <button id="btn-delete-inspect-card" class="pill-btn" type="button" hidden style="color:#fca5a5;border-color:rgba(239,68,68,0.45);">🗑 Remove</button>
+        <button id="btn-close-inspect" class="action-btn secondary" type="button">Close</button>
       </div>
     </dialog>
 
-    <!-- Post-Scan Saved Confirmation Modal -->
+    <!-- Post-Scan Saved Confirmation Modal (Pack-Rip Reveal + Rapid Scan) -->
     <dialog id="scan-saved-dialog" class="result-dialog">
       <div class="dialog-body">
-        <div class="result-icon">✅</div>
-        <h2 style="margin:0 0 6px;">Card Saved!</h2>
+        <div class="result-icon">✨</div>
+        <h2 style="margin:0 0 6px;">Card Slabbed &amp; Saved!</h2>
+        <div id="scan-saved-card-preview" class="pack-rip-preview"></div>
         <p id="scan-saved-desc" class="muted"></p>
-        <div class="form-stack" style="margin-top:14px;">
-          <button id="btn-saved-scan-more" class="action-btn primary full-width" type="button">📷 Continue Scanning</button>
+        <div class="form-stack" style="margin-top:12px;">
+          <button id="btn-saved-scan-more" class="action-btn primary full-width" type="button">⚡ Scan Next Card (Rapid)</button>
           <button id="btn-saved-home" class="action-btn secondary full-width" type="button">🏠 Return to Home Menu</button>
           <button id="btn-saved-binder" class="pill-btn full-width" type="button">🃏 View in Binder</button>
         </div>

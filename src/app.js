@@ -16,12 +16,14 @@ import {
 import {
   DEFAULT_STARTER_DECK,
   DEFAULT_COACH_CARDS,
+  DEFAULT_STARTER_IDS,
   DEFAULT_LINEUP_PRESETS,
   OPPONENT_DECK,
   SAMPLE_SCAN_PRESETS,
   createCoachTradingCard,
   loadRoster,
   addCardToRoster,
+  deleteCardFromRoster,
   ensureStarterDeckInRoster,
   awardXpToCards,
   exportBinderFile,
@@ -53,6 +55,9 @@ import {
   loadDailyBounties,
   recordBountyProgress,
   recordMatchOutcome,
+  PLAYMAT_THEMES,
+  getSelectedPlaymat,
+  setSelectedPlaymat,
 } from './progression.js';
 
 const DICE_GLYPHS = { 1: '⚀', 2: '⚁', 3: '⚂', 4: '⚃', 5: '⚄', 6: '⚅' };
@@ -386,13 +391,109 @@ function renderCardMarkup(card, { showHp = true, currentHp = null, badgeText = n
   `;
 }
 
+let inspectedCardId = null;
+let binderSearchQuery = '';
+let binderSortMode = 'ovr';
+let binderScansOnly = false;
+let binderNinePocket = false;
+let friendSeriesScore = { me: 0, friend: 0 };
+
+function getParallelLabel(rarity) {
+  if (rarity === 'Hall of Fame') return 'GOLD VINYL';
+  if (rarity === 'All-Star') return 'CRACKED ICE';
+  if (rarity === 'Starter') return 'SILVER PRIZM';
+  return 'MATTE BASE';
+}
+
+function applySelectedPlaymat() {
+  const mat = getSelectedPlaymat();
+  document.querySelectorAll('.playmat-table').forEach((el) => {
+    el.dataset.playmat = mat;
+  });
+}
+
+function isSuddenDeathOT() {
+  return Boolean(battle && battle.playerTrophies.length >= 5 && battle.cpuTrophies.length >= 5);
+}
+
+function isCardHotHand(cardId) {
+  return Boolean(cardId && (battle?.matchStats?.kosByCard?.[cardId] || 0) >= 2);
+}
+
 function openCardInspector(card) {
   if (!card) return;
+  inspectedCardId = card.id;
   const sportDef = SPORTS[card.sport] || SPORTS.basketball;
+
+  // Reset flip state to front
+  const flipInner = $('inspect-flip-inner');
+  if (flipInner) flipInner.classList.remove('is-flipped');
+  if ($('btn-flip-inspect')) $('btn-flip-inspect').textContent = '🔄 Flip to Back';
+
+  // Graded Acrylic Slab Header
+  const slabEl = $('inspect-slab-header');
+  if (slabEl) {
+    const parallel = card.cardType === 'coach' ? 'COACH EDITION' : getParallelLabel(card.rarity);
+    slabEl.innerHTML = `
+      <span>${escapeHtml(card.year || '2024')} · ${escapeHtml(parallel)} · LV.${card.level || 1}</span>
+      <span class="slab-grade-pill">${card.cardType === 'coach' ? '2× ASSIST' : `OVR ${card.ovr}`}</span>
+    `;
+  }
+
   $('inspect-card-container').innerHTML = renderCardMarkup(card, {
     showHp: card.cardType !== 'coach' && typeof card.currentHp === 'number',
     currentHp: typeof card.currentHp === 'number' ? card.currentHp : null,
   });
+
+  // Classic Cardboard Stat-Back Table
+  const backEl = $('inspect-card-back');
+  if (backEl) {
+    const rawEntries = card.rawStats ? Object.entries(card.rawStats) : [];
+    const statRows = rawEntries.length
+      ? rawEntries
+          .map(([k, v]) => {
+            const fieldDef = sportDef.statFields?.find((f) => f.key === k);
+            const label = fieldDef ? `${fieldDef.label} (${fieldDef.full})` : k.toUpperCase();
+            return `<tr><td>${escapeHtml(label)}</td><td style="text-align:right;color:#10b981;">${escapeHtml(String(v))}</td></tr>`;
+          })
+          .join('')
+      : `<tr><td colspan="2" style="color:#94a3b8;">${card.cardType === 'coach' ? 'Instant 2× Coaching Assist Card' : 'Custom / Starter Profile'}</td></tr>`;
+
+    const verifySeal = card.verified
+      ? card.verificationSource === 'career_db'
+        ? '✅ Verified Career Averages'
+        : '✅ Verified Card Scan'
+      : '🃏 Collector Edition Card';
+
+    backEl.innerHTML = `
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(197,162,111,0.35);padding-bottom:6px;margin-bottom:6px;">
+          <strong style="font-size:0.86rem;color:#f8fafc;">${sportDef.icon} ${escapeHtml(card.name)}</strong>
+          <span style="color:#c5a26f;font-weight:800;">${escapeHtml(card.position || 'STAR')}</span>
+        </div>
+        <div style="color:#94a3b8;font-size:0.72rem;margin-bottom:8px;">${escapeHtml(card.team || 'Custom')} · Era ${escapeHtml(card.year || '2024')}</div>
+        <table class="stat-back-table">
+          <thead><tr><th>Official Stat</th><th style="text-align:right;">Value</th></tr></thead>
+          <tbody>${statRows}</tbody>
+        </table>
+      </div>
+      <div style="border-top:1px solid rgba(148,163,184,0.2);padding-top:6px;font-size:0.7rem;display:flex;justify-content:space-between;align-items:center;">
+        <span style="color:#86efac;font-weight:700;">${verifySeal}</span>
+        <span style="color:#94a3b8;">XP ${card.xp || 0}</span>
+      </div>
+    `;
+  }
+
+  // Show Delete button only for user-scanned cards (never Starter Deck) when not mid-battle
+  const delBtn = $('btn-delete-inspect-card');
+  if (delBtn) {
+    const canDelete =
+      !DEFAULT_STARTER_IDS.has(card.id) &&
+      roster.some((c) => c.id === card.id) &&
+      !document.body.classList.contains('is-battle-fullscreen');
+    delBtn.hidden = !canDelete;
+  }
+
   if (card.cardType === 'coach') {
     $('inspect-card-details').innerHTML = `
       <div><strong>Card Type:</strong> 📋 Coach Trading Card</div>
@@ -612,19 +713,38 @@ function renderStartMenuProgression() {
       p.currentStreak >= 2
         ? `<span class="streak-chip">🔥 ${p.currentStreak} Streak</span>`
         : '';
+    const curMat = getSelectedPlaymat();
+    const matsHtml = PLAYMAT_THEMES.map((m) => {
+      const unlocked = p.careerPts >= m.minPts;
+      const active = curMat === m.id;
+      return `<button type="button" class="chip-btn ${active ? 'is-active' : ''}" data-playmat-pick="${m.id}" ${unlocked ? '' : 'disabled'} title="${unlocked ? `Use ${m.name}` : `Unlock at ${m.rankName} (${m.minPts} pts)`}">${unlocked ? m.icon : '🔒'} ${m.name}</button>`;
+    }).join('');
+
     strip.innerHTML = `
-      <div class="career-rank-left">
-        <span>${current.icon}</span>
-        <div>
-          <div class="career-rank-name">${current.name}</div>
-          <div style="font-size:0.64rem;color:var(--muted);">${p.careerPts} pts${next ? ` • ${next.minPts - p.careerPts} to ${next.name}` : ' • MAX'}</div>
+      <div style="width:100%;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
+          <div class="career-rank-left">
+            <span>${current.icon}</span>
+            <div>
+              <div class="career-rank-name">${current.name}</div>
+              <div style="font-size:0.64rem;color:var(--muted);">${p.careerPts} pts${next ? ` • ${next.minPts - p.careerPts} to ${next.name}` : ' • MAX'}</div>
+            </div>
+          </div>
+          <div class="career-stats-right">
+            ${streakHtml}
+            <span>${p.wins}W–${p.losses}L</span>
+          </div>
         </div>
-      </div>
-      <div class="career-stats-right">
-        ${streakHtml}
-        <span>${p.wins}W–${p.losses}L</span>
+        <div class="playmat-picker-row">${matsHtml}</div>
       </div>
     `;
+    strip.querySelectorAll('[data-playmat-pick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setSelectedPlaymat(btn.dataset.playmatPick);
+        applySelectedPlaymat();
+        renderStartMenuProgression();
+      });
+    });
   }
 
   const list = $('daily-bounties-list');
@@ -1191,6 +1311,12 @@ function playCardClashAnimation({ attacker, defender, move, result, onDone }) {
   if (b.coachBonusPct > 0) {
     chips.push(`<span class="metric-chip is-pos">🔥 Coach: +${b.coachBonusPct}%</span>`);
   }
+  if (b.teamStackTeam) {
+    chips.push(`<span class="metric-chip is-pos">🤝 ${escapeHtml(b.teamStackTeam)} Stack: +10%</span>`);
+  }
+  if (b.hotHandPct > 0) {
+    chips.push(`<span class="metric-chip is-gold">🔥 Hot Hand: +${b.hotHandPct}%</span>`);
+  }
   if (b.critBonusPct > 0) {
     chips.push(`<span class="metric-chip is-gold">💥 Crit: +${b.critBonusPct}%</span>`);
   }
@@ -1243,13 +1369,13 @@ function playCardClashAnimation({ attacker, defender, move, result, onDone }) {
   }, 480);
 
   let remaining = 30;
-  hintEl.textContent = `Tap ✕ to continue • Auto-closes in ${remaining}s`;
+  hintEl.textContent = `Tap anywhere to continue • Auto-closes in ${remaining}s`;
 
   let closed = false;
   const countdownInterval = setInterval(() => {
     remaining -= 1;
     if (remaining > 0) {
-      hintEl.textContent = `Tap ✕ to continue • Auto-closes in ${remaining}s`;
+      hintEl.textContent = `Tap anywhere to continue • Auto-closes in ${remaining}s`;
     }
   }, 1000);
 
@@ -1260,6 +1386,7 @@ function playCardClashAnimation({ attacker, defender, move, result, onDone }) {
   function dismiss() {
     if (closed) return;
     closed = true;
+    overlay.onclick = null;
     clearTimeout(sfxTimer);
     if (hpAnimFrame) cancelAnimationFrame(hpAnimFrame);
     clearTimeout(autoCloseTimer);
@@ -1269,6 +1396,7 @@ function playCardClashAnimation({ attacker, defender, move, result, onDone }) {
     onDone();
   }
 
+  overlay.onclick = () => dismiss();
   activeClashDismiss = dismiss;
 }
 
@@ -1290,6 +1418,8 @@ function executePlayerMove(moveIdx, diceRoll) {
     atkBoost: battle.playerAtkBoost,
     defShield: battle.cpuShield,
     diceRoll,
+    overtime: isSuddenDeathOT(),
+    hotHand: isCardHotHand(pActive.id),
   });
 
   battle.playerAtkBoost = 0;
@@ -1354,7 +1484,18 @@ function executePlayerMove(moveIdx, diceRoll) {
           battle.cpuActive = null;
           battle.log += ` Waiting for Friend to tag in a replacement...`;
         } else if (battle.cpuBench.length > 0) {
-          battle.cpuActive = battle.cpuBench.shift();
+          // Smarter CPU: pick the bench athlete with the best type matchup & OVR against the player's active card
+          let bestIdx = 0;
+          let bestVal = -Infinity;
+          battle.cpuBench.forEach((cand, i) => {
+            const mult = getTypeMatchup(cand.sport, pActive.sport).mult;
+            const score = mult * 100 + (cand.ovr || 60);
+            if (score > bestVal) {
+              bestVal = score;
+              bestIdx = i;
+            }
+          });
+          battle.cpuActive = battle.cpuBench.splice(bestIdx, 1)[0];
           if (battle.cpuDeck.length > 0) {
             battle.cpuBench.push(battle.cpuDeck.shift());
             if (battle.cpuDeck.length === 0) {
@@ -1363,7 +1504,7 @@ function executePlayerMove(moveIdx, diceRoll) {
               return;
             }
           }
-          battle.log += ` CPU tags in ${battle.cpuActive.name} & draws to bench!`;
+          battle.log += ` CPU counters with ${battle.cpuActive.name} & draws to bench!`;
         } else if (battle.cpuDeck.length > 0) {
           battle.cpuActive = battle.cpuDeck.shift();
           if (battle.cpuDeck.length === 0) {
@@ -1440,6 +1581,13 @@ function handleCoachCard(coachId) {
     }
     triggerHaptic(10);
     battle.log = `↩️ Removed ${card.name} & refunded ${card.cost}⚡.`;
+    renderBattle();
+    return;
+  }
+
+  // Sudden Death Overtime (5–5 Trophies): Timeout healing is disabled!
+  if (card.effect === 'heal' && isSuddenDeathOT()) {
+    battle.log = '🚨 Sudden Death Overtime (5–5): Timeout healing is disabled!';
     renderBattle();
     return;
   }
@@ -1635,12 +1783,33 @@ function endPlayerTurn() {
 
 function runCpuTurn() {
   if (!battle || battle.over) return;
-  battle.cpuEnergy = Math.min(5, battle.cpuEnergy + 1);
+  const ot = isSuddenDeathOT();
+  battle.cpuEnergy = Math.min(5, battle.cpuEnergy + (ot ? 2 : 1));
   const cActive = getActive('cpu');
   const pActive = getActive('player');
 
-  // Smarter CPU AI: heal when below 40% HP if enough energy, or boost before signature move
-  if (cActive && cActive.currentHp / cActive.stats.maxHp < 0.4 && battle.cpuEnergy >= 2) {
+  // Smarter CPU: tactically tag out of a resisted 0.8x matchup if a 1.25x Super Effective counter sits on the bench
+  if (cActive && pActive && battle.cpuBench.length > 0) {
+    const curMult = getTypeMatchup(cActive.sport, pActive.sport).mult;
+    const counterIdx = battle.cpuBench.findIndex((b) => getTypeMatchup(b.sport, pActive.sport).mult > 1);
+    if (curMult < 1 && counterIdx !== -1 && Math.random() < 0.55) {
+      const incoming = battle.cpuBench.splice(counterIdx, 1)[0];
+      battle.cpuBench.push(cActive);
+      battle.cpuActive = incoming;
+      battle.cpuAtkBoost += 0.25;
+      battle.cpuEnergy = Math.min(5, battle.cpuEnergy + 1);
+      battle.log = `🔄 CPU tactically tagged in ${incoming.name} (Type Counter +25% Assist & +1⚡)!`;
+      battle.turn = 'player';
+      battle.busy = false;
+      battle.playerEnergy = Math.min(5, battle.playerEnergy + (ot ? 2 : 1));
+      resetTurnTimer();
+      renderBattle();
+      return;
+    }
+  }
+
+  // Smarter CPU AI: heal when below 40% HP (disabled in Sudden Death OT), or boost before signature move
+  if (!ot && cActive && cActive.currentHp / cActive.stats.maxHp < 0.4 && battle.cpuEnergy >= 2) {
     battle.cpuEnergy -= 1;
     cActive.currentHp = Math.min(cActive.stats.maxHp, cActive.currentHp + 35);
     spawnFloatingText('cpu-active-slot', '+35 HP', true);
@@ -1657,7 +1826,7 @@ function runCpuTurn() {
     battle.log = `CPU passes to save Energy.`;
     battle.turn = 'player';
     battle.busy = false;
-    battle.playerEnergy = Math.min(5, battle.playerEnergy + 1);
+    battle.playerEnergy = Math.min(5, battle.playerEnergy + (ot ? 2 : 1));
     renderBattle();
   } else {
     battle.cpuEnergy -= move.cost;
@@ -1672,6 +1841,8 @@ function runCpuTurn() {
       atkBoost: battle.cpuAtkBoost,
       defShield: battle.playerShield,
       diceRoll: cpuRoll,
+      overtime: ot,
+      hotHand: isCardHotHand(cActive.id),
     });
     battle.cpuAtkBoost = 0;
     battle.playerShield = 0;
@@ -1707,7 +1878,10 @@ function runCpuTurn() {
 
         battle.turn = 'player';
         battle.busy = false;
-        battle.playerEnergy = Math.min(5, battle.playerEnergy + 1);
+        battle.playerEnergy = Math.min(5, battle.playerEnergy + (isSuddenDeathOT() ? 2 : 1));
+        if (isSuddenDeathOT()) {
+          battle.log = `🚨 SUDDEN DEATH OVERTIME (5–5)! +2⚡/turn · +15% Crit · No Healing!`;
+        }
         resetTurnTimer();
         renderBattle();
       },
@@ -1726,6 +1900,10 @@ function finishMatch(playerWon, reason = 'trophies') {
     playerWon,
     trophiesCaptured: battle.playerTrophies.length,
   });
+  if (friendMode) {
+    if (playerWon) friendSeriesScore.me += 1;
+    else friendSeriesScore.friend += 1;
+  }
   const xpGain = (playerWon ? 50 : 20) + outcome.streakBonusXp;
   const xpResult = awardXpToCards([...battle.usedCardIds], xpGain);
   roster = xpResult.roster;
@@ -1755,7 +1933,8 @@ function finishMatch(playerWon, reason = 'trophies') {
           ${mvpCard.imageUrl ? `<img src="${mvpCard.imageUrl}" alt="${escapeHtml(mvpCard.name)}" />` : `<span>🏆</span>`}
           <div>
             <strong>⭐ Match MVP: ${escapeHtml(mvpCard.name)}</strong>
-            <div class="card-sub">${mvpDmg} Total DMG • ${mvpKos} KOs • +${outcome.ptsEarned} Career Pts</div>
+            <div class="card-sub">${mvpDmg} Total DMG • ${mvpKos} KOs • Biggest Hit: ${battle.matchStats?.maxHit || 0} • +${outcome.ptsEarned} Pts</div>
+            ${friendMode ? `<div class="card-sub" style="color:#38bdf8;font-weight:700;">🤝 Friend Series: You ${friendSeriesScore.me} – ${friendSeriesScore.friend} Friend</div>` : ''}
           </div>
         </div>
       `);
@@ -2233,26 +2412,57 @@ function renderDeckEditorGrid() {
     .join('');
 }
 
-// --- Binder Controller ---
+// --- Binder Controller (Collector's 9-Pocket, Search, Sort & Inspect) ---
+const RARITY_ORDER = { 'Hall of Fame': 4, 'All-Star': 3, Starter: 2, Rookie: 1 };
+
 function renderBinder() {
   $('starter-lineup-presets').innerHTML = DEFAULT_LINEUP_PRESETS.map(
     (p) => `<button type="button" class="chip-btn" data-lineup-preset="${p.id}">${p.label}</button>`
   ).join('');
 
-  const filters = ['all', ...Object.keys(SPORTS)];
+  const filters = ['all', ...Object.keys(SPORTS), 'coach'];
   $('binder-filters').innerHTML = filters
     .map((f) => {
-      const label = f === 'all' ? 'All Sports' : `${SPORTS[f].icon} ${SPORTS[f].name}`;
+      const label =
+        f === 'all' ? 'All Cards' : f === 'coach' ? '📋 Coaches' : `${SPORTS[f].icon} ${SPORTS[f].name}`;
       return `<button type="button" class="chip-btn ${binderFilter === f ? 'is-active' : ''}" data-filter="${f}">${label}</button>`;
     })
     .join('');
+
+  $('btn-binder-scans-only')?.classList.toggle('is-active', binderScansOnly);
+  $('btn-binder-9pocket')?.classList.toggle('is-active', binderNinePocket);
+  $('binder-grid')?.classList.toggle('is-nine-pocket', binderNinePocket);
 
   $('lineup-count').textContent =
     selectedLineupIds.length === 0
       ? 'Random 20-Card Shuffle'
       : `${selectedLineupIds.length} / 4 Pinned`;
 
-  const visible = binderFilter === 'all' ? roster : roster.filter((c) => c.sport === binderFilter);
+  let visible = roster.filter((c) => {
+    if (binderFilter === 'coach') return c.cardType === 'coach';
+    if (binderFilter !== 'all' && (c.cardType === 'coach' || c.sport !== binderFilter)) return false;
+    if (binderScansOnly && DEFAULT_STARTER_IDS.has(c.id)) return false;
+    if (binderSearchQuery) {
+      const hay = `${c.name || ''} ${c.team || ''} ${c.year || ''} ${c.position || ''}`.toLowerCase();
+      if (!hay.includes(binderSearchQuery)) return false;
+    }
+    return true;
+  });
+
+  visible = [...visible].sort((a, b) => {
+    if (binderSortMode === 'level') return (b.level || 1) - (a.level || 1) || (b.ovr || 0) - (a.ovr || 0);
+    if (binderSortMode === 'rarity') {
+      return (RARITY_ORDER[b.rarity] || 0) - (RARITY_ORDER[a.rarity] || 0) || (b.ovr || 0) - (a.ovr || 0);
+    }
+    if (binderSortMode === 'newest') return 0; // preserve roster unshift order
+    return (b.ovr || 0) - (a.ovr || 0);
+  });
+
+  if (visible.length === 0) {
+    $('binder-grid').innerHTML = `<div class="career-empty-state" style="grid-column:1/-1;">No cards match that filter. Scan a card or clear your search!</div>`;
+    return;
+  }
+
   $('binder-grid').innerHTML = visible
     .map((card) => {
       const idx = selectedLineupIds.indexOf(card.id);
@@ -2261,6 +2471,7 @@ function renderBinder() {
       return `
         <div class="binder-card-wrap ${isSelected ? 'is-selected' : ''}" data-binder-id="${card.id}">
           ${isSelected ? `<span class="lineup-tag">${tag}</span>` : ''}
+          <button type="button" class="binder-inspect-btn" data-binder-inspect="${card.id}" aria-label="Inspect ${escapeHtml(card.name)}">🔍</button>
           ${renderCardMarkup(card, { showHp: false })}
         </div>
       `;
@@ -2695,7 +2906,10 @@ function handleRemoteFriendMessage(msg) {
         }
         battle.turn = 'player';
         battle.busy = false;
-        battle.playerEnergy = Math.min(5, battle.playerEnergy + 1);
+        battle.playerEnergy = Math.min(5, battle.playerEnergy + (isSuddenDeathOT() ? 2 : 1));
+        if (isSuddenDeathOT()) {
+          battle.log = `🚨 SUDDEN DEATH OVERTIME (5–5)! +2⚡/turn · +15% Crit · No Healing!`;
+        }
         resetTurnTimer();
         renderBattle();
       },
@@ -3520,13 +3734,54 @@ function initEvents() {
     recordBountyProgress('scans', 1);
     selectedLineupIds = [newCard.id, ...selectedLineupIds.filter((id) => id !== newCard.id)].slice(0, 4);
     resetScanWizard();
-    $('scan-saved-desc').textContent = `${newCard.name} (${SPORTS[newCard.sport].icon} OVR ${newCard.ovr}) has been added to your Binder. What would you like to do next?`;
+    if ($('scan-saved-card-preview')) {
+      $('scan-saved-card-preview').innerHTML = renderCardMarkup(newCard, { showHp: false });
+    }
+    $('scan-saved-desc').textContent = `${newCard.name} (${SPORTS[newCard.sport].icon} ${getParallelLabel(newCard.rarity)} · OVR ${newCard.ovr}) is slabbed in your Binder!`;
+    playDiceSfx('land', 6);
     $('scan-saved-dialog').showModal();
   });
 
   $('btn-saved-scan-more').addEventListener('click', () => {
     $('scan-saved-dialog').close();
     resetScanWizard();
+    startWizardCamera(1);
+  });
+
+  // 3D Flip-to-Back Slab Inspector & Delete Card
+  $('btn-flip-inspect')?.addEventListener('click', () => {
+    const inner = $('inspect-flip-inner');
+    if (!inner) return;
+    const flipped = inner.classList.toggle('is-flipped');
+    $('btn-flip-inspect').textContent = flipped ? '🔄 Flip to Front' : '🔄 Flip to Back';
+    triggerHaptic(8);
+  });
+
+  $('btn-delete-inspect-card')?.addEventListener('click', () => {
+    if (!inspectedCardId || DEFAULT_STARTER_IDS.has(inspectedCardId)) return;
+    roster = deleteCardFromRoster(inspectedCardId);
+    selectedLineupIds = selectedLineupIds.filter((x) => x !== inspectedCardId);
+    $('card-inspect-dialog').close();
+    renderBinder();
+    $('binder-status').textContent = '🗑 Card removed from your Binder.';
+  });
+
+  // Collector's Binder Search, Sort, My Scans Only & 9-Pocket View
+  $('binder-search')?.addEventListener('input', (e) => {
+    binderSearchQuery = e.target.value.trim().toLowerCase();
+    renderBinder();
+  });
+  $('binder-sort')?.addEventListener('change', (e) => {
+    binderSortMode = e.target.value || 'ovr';
+    renderBinder();
+  });
+  $('btn-binder-scans-only')?.addEventListener('click', () => {
+    binderScansOnly = !binderScansOnly;
+    renderBinder();
+  });
+  $('btn-binder-9pocket')?.addEventListener('click', () => {
+    binderNinePocket = !binderNinePocket;
+    renderBinder();
   });
   $('btn-saved-home').addEventListener('click', () => {
     $('scan-saved-dialog').close();
@@ -3597,11 +3852,20 @@ function initEvents() {
   });
 
   $('binder-grid').addEventListener('click', (e) => {
+    const inspectBtn = e.target.closest('[data-binder-inspect]');
+    if (inspectBtn) {
+      const card = roster.find((c) => c.id === inspectBtn.dataset.binderInspect);
+      if (card) openCardInspector(card);
+      return;
+    }
     const wrap = e.target.closest('[data-binder-id]');
     if (!wrap) return;
     const id = wrap.dataset.binderId;
     const targetCard = roster.find((c) => c.id === id);
-    if (targetCard?.cardType === 'coach') return; // Coach cards always shuffle into the 16-card draw pile
+    if (targetCard?.cardType === 'coach') {
+      openCardInspector(targetCard);
+      return;
+    }
     if (selectedLineupIds.includes(id)) {
       selectedLineupIds = selectedLineupIds.filter((x) => x !== id);
     } else if (selectedLineupIds.length < 4) {
@@ -3614,6 +3878,7 @@ function initEvents() {
 }
 
 // --- Bootstrap ---
+applySelectedPlaymat();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

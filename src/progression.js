@@ -158,3 +158,28 @@ export function recordMatchOutcome({ playerWon, trophiesCaptured }) {
     completedWins,
   };
 }
+
+
+// --- Career Rank Unlockable Stadium Playmats ---
+const PLAYMAT_KEY = 'stat_clash_playmat_v1';
+
+export const PLAYMAT_THEMES = [
+  { id: 'obsidian', name: 'Obsidian Arena', icon: '🏟️', minPts: 0, rankName: 'Rookie' },
+  { id: 'hardwood', name: 'Pro Hardwood', icon: '🏀', minPts: 80, rankName: 'Starter' },
+  { id: 'turf', name: 'Gridiron Turf', icon: '🏈', minPts: 200, rankName: 'Sixth Man' },
+  { id: 'ice', name: 'Frozen Rink', icon: '🏒', minPts: 380, rankName: 'All-Star' },
+];
+
+export function getSelectedPlaymat() {
+  try {
+    return localStorage.getItem(PLAYMAT_KEY) || 'obsidian';
+  } catch {
+    return 'obsidian';
+  }
+}
+
+export function setSelectedPlaymat(themeId) {
+  try {
+    localStorage.setItem(PLAYMAT_KEY, themeId || 'obsidian');
+  } catch {}
+}

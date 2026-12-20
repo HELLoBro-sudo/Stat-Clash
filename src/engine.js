@@ -213,8 +213,32 @@ export function translateStatsToCard({
   else if (ovr >= 52) rarity = 'Starter';
 
   const seed = `${name}-${sport}-${year}`;
-  const basicName = pickBySeed(sportDef.moves.basic, seed + '1');
-  const sigName = pickBySeed(sportDef.moves.signature, seed + '2');
+  const posUpper = String(position || '').toUpperCase();
+  let basicName = pickBySeed(sportDef.moves.basic, seed + '1');
+  let sigName = pickBySeed(sportDef.moves.signature, seed + '2');
+
+  // Position-authentic signature moves so QBs don't roll Pick-Six Counter and Pitchers/Goalies feel real
+  if (sport === 'football') {
+    if (posUpper.includes('QB')) {
+      basicName = 'Pocket Laser';
+      sigName = '2-Minute Drill Bomb';
+    } else if (posUpper.includes('WR') || posUpper.includes('TE')) {
+      basicName = 'Slant Route Cut';
+      sigName = 'Toe-Tap Moss Catch';
+    } else if (posUpper.includes('RB') || posUpper.includes('FB')) {
+      basicName = 'Stiff-Arm Burst';
+      sigName = 'Goal-Line Truck Stick';
+    } else if (/(LB|DE|DT|CB|S|DB)/.test(posUpper)) {
+      basicName = 'Open-Field Tackle';
+      sigName = 'Blindside Blitz Sack';
+    }
+  } else if (sport === 'baseball' && /(^P$|SP|RP|CP)/.test(posUpper)) {
+    basicName = '99 MPH High Heater';
+    sigName = 'No-Hitter Slider Lock';
+  } else if (sport === 'hockey' && /^G$/.test(posUpper)) {
+    basicName = 'Pad Stack Deny';
+    sigName = 'Glove Save Robbery';
+  }
 
   const moves = [
     {
@@ -269,10 +293,15 @@ export function getTypeMatchup(attackerSport, defenderSport) {
 }
 
 /**
- * Computes active bench bonuses from a team's bench cards (including Basketball +5 SPD).
+ * Computes active bench bonuses from a team's bench cards (including Basketball +5 SPD
+ * and Team Chemistry Stack +10% ATK when a bench teammate shares the active card's team).
  */
-export function getBenchBonuses(benchCards) {
-  const bonuses = { atk: 0, def: 0, crit: 0, aggro: 0, spd: 0 };
+export function getBenchBonuses(benchCards, activeCard = null) {
+  const bonuses = { atk: 0, def: 0, crit: 0, aggro: 0, spd: 0, teamStackBonus: 0, teamStackTeam: null };
+  const activeTeamNorm = String(activeCard?.team || '').trim().toLowerCase();
+  const isGenericTeam = !activeTeamNorm || activeTeamNorm === 'custom deck' || activeTeamNorm === 'starter';
+  let teamMatched = false;
+
   for (const card of benchCards) {
     if (!card || card.currentHp <= 0 || card.cardType === 'coach') continue;
     const p = card.benchPassive;
@@ -281,6 +310,15 @@ export function getBenchBonuses(benchCards) {
     }
     if (p && p.spdBonus) {
       bonuses.spd += p.spdBonus;
+    }
+    if (!isGenericTeam && !teamMatched) {
+      const benchTeamNorm = String(card.team || '').trim().toLowerCase();
+      if (benchTeamNorm && benchTeamNorm === activeTeamNorm) {
+        teamMatched = true;
+        bonuses.teamStackBonus = 0.10;
+        bonuses.teamStackTeam = activeCard.team;
+        bonuses.atk += 0.10;
+      }
     }
   }
   return bonuses;
@@ -312,30 +350,38 @@ export function estimateDamageRange({
   defenderBench = [],
   atkBoost = 0,
   defShield = 0,
+  hotHand = false,
 }) {
   if (!attacker || !defender || !move) return { min: 0, max: 0 };
   const matchup = getTypeMatchup(attacker.sport, defender.sport);
-  const atkBench = getBenchBonuses(attackerBench);
-  const defBench = getBenchBonuses(defenderBench);
+  const atkBench = getBenchBonuses(attackerBench, attacker);
+  const defBench = getBenchBonuses(defenderBench, defender);
 
   const atkSpd = (attacker.stats.spd || 20) + atkBench.spd;
   const defSpd = (defender.stats.spd || 20) + defBench.spd;
   const speedBonus = atkSpd > defSpd ? 0.10 : 0;
+  const hotHandBonus = hotHand ? 0.10 : 0;
 
   const effectiveDef = defender.stats.def * (1 + defBench.def);
   const mitigation = 100 / (100 + effectiveDef * 1.35);
   const shieldMult = 1 - defShield;
-  const baseMult = (1 + atkBench.atk + atkBoost + speedBonus) * matchup.mult * mitigation * shieldMult;
+  const baseMult =
+    (1 + atkBench.atk + atkBoost + speedBonus + hotHandBonus) * matchup.mult * mitigation * shieldMult;
 
   const min = Math.max(6, Math.round(move.power * D6_MULTIPLIERS[1] * baseMult));
   const max = Math.max(6, Math.round(move.power * D6_MULTIPLIERS[6] * baseMult));
-  return { min, max, speedAdvantage: atkSpd > defSpd };
+  return {
+    min,
+    max,
+    speedAdvantage: atkSpd > defSpd,
+    teamStackTeam: atkBench.teamStackTeam,
+  };
 }
 
 /**
  * Resolves a single attack from attacker to defender, factoring in
- * d6 dice multiplier, SPD Fast-Break bonus, sport type matchup, bench passives,
- * coach buffs, defense mitigation, and crits.
+ * d6 dice multiplier, SPD Fast-Break bonus, Team Stack Chemistry, Hot Hand,
+ * Sudden Death OT Crit, sport type matchup, bench passives, coach buffs, and crits.
  */
 export function resolveAttack({
   attacker,
@@ -346,23 +392,28 @@ export function resolveAttack({
   atkBoost = 0,
   defShield = 0,
   diceRoll = null,
+  overtime = false,
+  hotHand = false,
 }) {
   const roll = diceRoll || rollAttackDie();
   const matchup = getTypeMatchup(attacker.sport, defender.sport);
-  const atkBench = getBenchBonuses(attackerBench);
-  const defBench = getBenchBonuses(defenderBench);
+  const atkBench = getBenchBonuses(attackerBench, attacker);
+  const defBench = getBenchBonuses(defenderBench, defender);
 
   const atkSpd = (attacker.stats.spd || 20) + atkBench.spd;
   const defSpd = (defender.stats.spd || 20) + defBench.spd;
   const spdLead = Math.max(0, atkSpd - defSpd);
   const speedBonus = spdLead > 0 ? 0.10 : 0;
   const speedCritBonus = Math.min(0.12, Math.floor(spdLead / 3) * 0.01);
+  const overtimeCritBonus = overtime ? 0.15 : 0;
+  const hotHandBonus = hotHand ? 0.10 : 0;
 
-  const critChance = 0.10 + (move.critBonus || 0) + atkBench.crit + speedCritBonus;
+  const critChance = 0.10 + (move.critBonus || 0) + atkBench.crit + speedCritBonus + overtimeCritBonus;
   const isCrit = Math.random() < critChance;
   const critMult = isCrit ? (1.45 + atkBench.aggro) : 1.0;
 
-  const totalOffenseMult = roll.mult * (1 + atkBench.atk + atkBoost + speedBonus) * matchup.mult * critMult;
+  const totalOffenseMult =
+    roll.mult * (1 + atkBench.atk + atkBoost + speedBonus + hotHandBonus) * matchup.mult * critMult;
   const rawPower = move.power * totalOffenseMult;
   const effectiveDef = defender.stats.def * (1 + defBench.def);
   const mitigation = 100 / (100 + effectiveDef * 1.35);
@@ -377,6 +428,8 @@ export function resolveAttack({
     typeBonusPct: Math.round((matchup.mult - 1) * 100),
     speedBonusPct: Math.round(speedBonus * 100),
     benchBonusPct: Math.round(atkBench.atk * 100),
+    teamStackTeam: atkBench.teamStackTeam,
+    hotHandPct: Math.round(hotHandBonus * 100),
     coachBonusPct: Math.round(atkBoost * 100),
     critBonusPct: isCrit ? Math.round((critMult - 1) * 100) : 0,
     totalBoostPct: Math.round((totalOffenseMult - 1) * 100),

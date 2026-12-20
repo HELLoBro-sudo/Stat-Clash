@@ -255,9 +255,20 @@ export function saveRoster(cards) {
   }
 }
 
+export const DEFAULT_STARTER_IDS = new Set([
+  ...DEFAULT_STARTER_DECK.map((c) => c.id),
+  ...DEFAULT_COACH_CARDS.map((c) => c.id),
+]);
+
 export function addCardToRoster(card) {
   const roster = loadRoster();
   roster.unshift(card);
+  saveRoster(roster);
+  return roster;
+}
+
+export function deleteCardFromRoster(cardId) {
+  const roster = loadRoster().filter((c) => c.id !== cardId);
   saveRoster(roster);
   return roster;
 }
