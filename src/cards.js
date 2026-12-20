@@ -181,45 +181,6 @@ export const DEFAULT_LINEUP_PRESETS = [
   },
 ];
 
-export const SAMPLE_SCAN_PRESETS = [
-  {
-    label: '🏀 1996 Hoops Legend',
-    name: 'Jordan-Era Guard',
-    sport: 'basketball',
-    team: 'Chicago Bulls',
-    position: 'SG',
-    year: '1996',
-    statLine: '30.4 PPG, 6.6 RPG, 4.3 APG, 2.7 STL+BLK',
-  },
-  {
-    label: '🏈 All-Pro Receiver',
-    name: 'Justin Jet',
-    sport: 'football',
-    team: 'Twin Cities',
-    position: 'WR',
-    year: '2023',
-    statLine: '1809 YDS, 14 TD, 68 TKL, 96 EFF',
-  },
-  {
-    label: '⚾ Slugger MVP',
-    name: 'Shohei Two-Way',
-    sport: 'baseball',
-    team: 'LA Dodgers',
-    position: 'DH',
-    year: '2024',
-    statLine: '.310 AVG, 54 HR, 130 RBI, 59 SB',
-  },
-  {
-    label: '🏒 Ice Captain',
-    name: 'Connor Speed',
-    sport: 'hockey',
-    team: 'Edmonton',
-    position: 'C',
-    year: '2023',
-    statLine: '64 G, 89 A, 95 HIT, 22.1 TOI',
-  },
-];
-
 export function loadRoster() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);

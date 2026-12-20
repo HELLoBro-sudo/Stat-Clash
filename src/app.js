@@ -19,7 +19,6 @@ import {
   DEFAULT_STARTER_IDS,
   DEFAULT_LINEUP_PRESETS,
   OPPONENT_DECK,
-  SAMPLE_SCAN_PRESETS,
   createCoachTradingCard,
   loadRoster,
   addCardToRoster,
@@ -47,7 +46,7 @@ import {
   runCardOCR,
   extractFrontNameQuery,
 } from './scanner.js';
-import { searchCareerPlayers, formatCareerStatLine } from './playerDb.js';
+import { CAREER_PLAYERS, searchCareerPlayers, formatCareerStatLine } from './playerDb.js';
 import { FriendRoomClient, sanitizeRemoteCard } from './multiplayer.js';
 import {
   loadProfile,
@@ -738,13 +737,6 @@ function renderStartMenuProgression() {
         <div class="playmat-picker-row">${matsHtml}</div>
       </div>
     `;
-    strip.querySelectorAll('[data-playmat-pick]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        setSelectedPlaymat(btn.dataset.playmatPick);
-        applySelectedPlaymat();
-        renderStartMenuProgression();
-      });
-    });
   }
 
   const list = $('daily-bounties-list');
@@ -2316,10 +2308,6 @@ async function processBackOfCardForStats(source, guideRectNorm = null) {
   }
 }
 
-function renderPresets() {
-  // Streamlined 3-step wizard keeps the Scan page focused strictly on scanning.
-}
-
 // --- Custom 20-Card Deck Builder Controller ---
 function renderActiveDeckSelect() {
   const sel = $('select-active-deck');
@@ -3032,19 +3020,33 @@ function initEvents() {
     });
   }
 
-  // Interactive 3D Holo Foil Tilt on Active Card & Inspector
+  // Interactive 3D Holo Foil Tilt (desktop mouse/pen only, rAF-throttled to prevent layout thrash)
+  let tiltRaf = 0;
   document.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' || tiltRaf) return;
     const card = e.target.closest?.('.athlete-card');
     if (!card) return;
-    const rect = card.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / Math.max(1, rect.width);
-    const y = (e.clientY - rect.top) / Math.max(1, rect.height);
-    const ry = ((x - 0.5) * 14).toFixed(2);
-    const rx = ((0.5 - y) * 14).toFixed(2);
-    card.style.setProperty('--rx', `${rx}deg`);
-    card.style.setProperty('--ry', `${ry}deg`);
-    card.style.setProperty('--mx', `${Math.round(x * 100)}%`);
-    card.style.setProperty('--my', `${Math.round(y * 100)}%`);
+    const cx = e.clientX;
+    const cy = e.clientY;
+    tiltRaf = requestAnimationFrame(() => {
+      tiltRaf = 0;
+      const rect = card.getBoundingClientRect();
+      const x = (cx - rect.left) / Math.max(1, rect.width);
+      const y = (cy - rect.top) / Math.max(1, rect.height);
+      card.style.setProperty('--rx', `${((0.5 - y) * 14).toFixed(2)}deg`);
+      card.style.setProperty('--ry', `${((x - 0.5) * 14).toFixed(2)}deg`);
+      card.style.setProperty('--mx', `${Math.round(x * 100)}%`);
+      card.style.setProperty('--my', `${Math.round(y * 100)}%`);
+    });
+  });
+
+  // Delegated Playmat Theme Picker on Career Strip (single listener, never duplicated on re-render)
+  $('career-strip')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-playmat-pick]');
+    if (!btn || btn.disabled) return;
+    setSelectedPlaymat(btn.dataset.playmatPick);
+    applySelectedPlaymat();
+    renderStartMenuProgression();
   });
   document.addEventListener('pointerout', (e) => {
     const card = e.target.closest?.('.athlete-card');
@@ -3672,7 +3674,7 @@ function initEvents() {
     const row = e.target.closest('[data-career-id]');
     if (!row) return;
     const id = row.dataset.careerId;
-    const match = searchCareerPlayers('', 'all', 500).find((p) => p.id === id);
+    const match = CAREER_PLAYERS.find((p) => p.id === id);
     if (match) selectCareerPlayer(match);
   });
 
@@ -3883,7 +3885,6 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
-renderPresets();
 renderScanSportSelector();
 setupFriendClient();
 initEvents();

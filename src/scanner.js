@@ -119,8 +119,7 @@ function isolateCardCanvas(srcCanvas, guideRectNorm = null) {
   const bgG = median(samplesG);
   const bgB = median(samplesB);
 
-  // Build foreground mask (pixels differing from desk color OR having strong edge contrast)
-  const fg = new Uint8Array(sampleW * sampleH);
+  // Count foreground pixels per row/col (differing from desk color OR having strong edge contrast)
   const colCounts = new Uint16Array(sampleW);
   const rowCounts = new Uint16Array(sampleH);
 
@@ -142,7 +141,6 @@ function isolateCardCanvas(srcCanvas, guideRectNorm = null) {
         Math.abs(b - data[downIdx + 2]);
 
       if (colorDist > 58 || grad > 72) {
-        fg[y * sampleW + x] = 1;
         colCounts[x]++;
         rowCounts[y]++;
       }
@@ -465,7 +463,6 @@ export function createLiveCardScanner({
   let holdMs = 0;
   let flashAlpha = 0;
   let lastAnalysisT = 0;
-  let lastFrameT = 0;
 
   const HOLD_TARGET_MS = 780;
   const MIN_SHARPNESS = mode === 'back' ? 105 : 72;
@@ -668,7 +665,6 @@ export function createLiveCardScanner({
   }
 
   function drawOverlay(now) {
-    resizeOverlay();
     const W = overlayCanvas.width;
     const H = overlayCanvas.height;
     octx.clearRect(0, 0, W, H);
@@ -777,14 +773,12 @@ export function createLiveCardScanner({
 
   function tick(now) {
     if (!running) return;
-    if (!lastFrameT) lastFrameT = now;
     if (!captured && now - lastAnalysisT >= 95) {
       const dt = lastAnalysisT ? now - lastAnalysisT : 95;
       lastAnalysisT = now;
       analyzeFrame(dt);
     }
     drawOverlay(now);
-    lastFrameT = now;
     rafId = requestAnimationFrame(tick);
   }
 
@@ -798,14 +792,16 @@ export function createLiveCardScanner({
     unsteadyMs = 0;
     hasPrevFrame = false;
     lastAnalysisT = 0;
-    lastFrameT = 0;
     overlayCanvas.hidden = false;
+    resizeOverlay();
+    window.addEventListener('resize', resizeOverlay);
     setState('SEARCHING', 'Align card inside frame');
     rafId = requestAnimationFrame(tick);
   }
 
   function stop() {
     running = false;
+    window.removeEventListener('resize', resizeOverlay);
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -1012,7 +1008,7 @@ export async function runCardOCR(imageDataUrl, onProgress = () => {}) {
 }
 
 const CARD_BOILERPLATE_RE =
-  /\b(PANINI|TOPPS|PRIZM|OPTIC|DONRUSS|FLEER|BOWMAN|SELECT|MOSAIC|CHROME|UPPER|DECK|SCORE|HOOPS|ROOKIE|CARD|RC|OFFICIAL|LICENSED|EDITION|SERIES|LIMITED|CHROME|REFRACTOR|AUTO|NBA|NFL|MLB|NHL|WNBA|PLAYER|TEAM|YEAR|STATS)\b/gi;
+  /\b(PANINI|TOPPS|PRIZM|OPTIC|DONRUSS|FLEER|BOWMAN|SELECT|MOSAIC|CHROME|UPPER|DECK|SCORE|HOOPS|ROOKIE|CARD|RC|OFFICIAL|LICENSED|EDITION|SERIES|LIMITED|REFRACTOR|AUTO|NBA|NFL|MLB|NHL|WNBA|PLAYER|TEAM|YEAR|STATS)\b/gi;
 
 /**
  * Extracts a clean 1–3 word athlete name query from noisy front-of-card OCR text
