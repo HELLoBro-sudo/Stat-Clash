@@ -4053,22 +4053,35 @@ body.is-battle-fullscreen .main-content {
   margin-bottom: 8px;
   flex-wrap: wrap;
 }
-.binder-inspect-btn {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  z-index: 6;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 1px solid rgba(197, 162, 111, 0.65);
-  background: rgba(10, 12, 18, 0.86);
+.binder-inspect-cta {
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(197, 162, 111, 0.55);
+  background: linear-gradient(180deg, rgba(28, 34, 46, 0.96), rgba(14, 18, 26, 0.98));
   color: #f8fafc;
-  font-size: 0.76rem;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+.binder-inspect-cta:hover,
+.binder-inspect-cta:focus-visible {
+  border-color: #c5a26f;
+  background: linear-gradient(180deg, rgba(197, 162, 111, 0.24), rgba(20, 24, 31, 0.98));
+  transform: translateY(-1px);
+  outline: none;
+}
+.binder-grid.is-nine-pocket .binder-inspect-cta {
+  font-size: 0.66rem;
+  padding: 5px 4px;
+  margin-top: 4px;
 }
 .binder-grid.is-nine-pocket {
   display: grid;

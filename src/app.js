@@ -2459,8 +2459,10 @@ function renderBinder() {
       return `
         <div class="binder-card-wrap ${isSelected ? 'is-selected' : ''}" data-binder-id="${card.id}">
           ${isSelected ? `<span class="lineup-tag">${tag}</span>` : ''}
-          <button type="button" class="binder-inspect-btn" data-binder-inspect="${card.id}" aria-label="Inspect ${escapeHtml(card.name)}">🔍</button>
           ${renderCardMarkup(card, { showHp: false })}
+          <button type="button" class="binder-inspect-cta" data-binder-inspect="${card.id}" aria-label="Inspect ${escapeHtml(card.name)}">
+            🔍 ${binderNinePocket ? 'Inspect' : 'Inspect & Flip'}
+          </button>
         </div>
       `;
     })
