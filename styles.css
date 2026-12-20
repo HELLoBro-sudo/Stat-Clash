@@ -4131,3 +4131,13 @@ body.is-battle-fullscreen .main-content {
     linear-gradient(180deg, rgba(56, 189, 248, 0.14) 0%, rgba(14, 165, 233, 0.08) 50%, rgba(56, 189, 248, 0.14) 100%),
     radial-gradient(circle at 50% 50%, rgba(186, 230, 253, 0.18), #09131d 85%) !important;
 }
+
+
+/* === THIRD-PARTY VAULT SYNC MODAL === */
+.vault-section-box {
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(10, 12, 18, 0.65);
+  margin-bottom: 8px;
+}

@@ -47,6 +47,13 @@ import {
   extractFrontNameQuery,
 } from './scanner.js';
 import { CAREER_PLAYERS, searchCareerPlayers, formatCareerStatLine } from './playerDb.js';
+import {
+  VAULT_PROVIDERS,
+  DEMO_VAULT_SLABS,
+  normalizeVaultRecord,
+  parseVaultFileContent,
+  fetchPartnerVaultEndpoint,
+} from './vaultSync.js';
 import { FriendRoomClient, sanitizeRemoteCard } from './multiplayer.js';
 import {
   loadProfile,
@@ -442,12 +449,13 @@ function openCardInspector(card) {
     }
   }
 
-  // Graded Acrylic Slab Header
+  // Graded Acrylic Slab Header (shows real Vault Grade like PSA 10 / BGS 9.5 when synced!)
   const slabEl = $('inspect-slab-header');
   if (slabEl) {
     const parallel = card.cardType === 'coach' ? 'COACH EDITION' : getParallelLabel(card.rarity);
+    const gradeTag = card.vaultGrade ? `${escapeHtml(card.vaultGrade)} · ` : '';
     slabEl.innerHTML = `
-      <span>${escapeHtml(card.year || '2024')} · ${escapeHtml(parallel)} · LV.${card.level || 1}</span>
+      <span>${escapeHtml(card.year || '2024')} · ${gradeTag}${escapeHtml(parallel)} · LV.${card.level || 1}</span>
       <span class="slab-grade-pill">${card.cardType === 'coach' ? '2× ASSIST' : `OVR ${card.ovr}`}</span>
     `;
   }
@@ -471,7 +479,9 @@ function openCardInspector(card) {
           .join('')
       : `<tr><td colspan="2" style="color:#94a3b8;">${card.cardType === 'coach' ? 'Instant 2× Coaching Assist Card' : 'Custom / Starter Profile'}</td></tr>`;
 
-    const verifySeal = card.verified
+    const verifySeal = card.vaultProvider
+      ? `🔗 ${escapeHtml(card.vaultProvider)}${card.vaultCert ? ` #${escapeHtml(card.vaultCert)}` : ''}`
+      : card.verified
       ? card.verificationSource === 'career_db'
         ? '✅ Verified Career Averages'
         : '✅ Verified Card Scan'
@@ -3832,6 +3842,83 @@ function initEvents() {
   $('btn-saved-binder').addEventListener('click', () => {
     $('scan-saved-dialog').close();
     switchTab('binder');
+  });
+
+  // Third-Party Digital Card Vault Sync Controller
+  let selectedVaultProvider = VAULT_PROVIDERS[0];
+
+  const renderVaultProviders = () => {
+    const el = $('vault-provider-chips');
+    if (!el) return;
+    el.innerHTML = VAULT_PROVIDERS.map(
+      (p) =>
+        `<button type="button" class="chip-btn ${p.id === selectedVaultProvider.id ? 'is-active' : ''}" data-vault-provider="${p.id}">${p.icon} ${escapeHtml(p.name)}</button>`
+    ).join('');
+  };
+
+  const commitVaultCards = (cards, label) => {
+    if (!cards.length) {
+      $('vault-sync-status').textContent = 'No valid cards found in that vault payload.';
+      return;
+    }
+    const { merged, addedCount } = mergeImportedCards(cards);
+    roster = merged;
+    renderBinder();
+    $('vault-sync-status').textContent = `✅ Synced ${addedCount} playable slab${addedCount === 1 ? '' : 's'} from ${label} into your Binder!`;
+    $('binder-status').textContent = `🔗 Synced ${addedCount} slab${addedCount === 1 ? '' : 's'} from ${label}.`;
+    playDiceSfx('land', 6);
+  };
+
+  $('btn-open-vault-sync')?.addEventListener('click', () => {
+    renderVaultProviders();
+    $('vault-sync-status').textContent = '';
+    $('vault-sync-dialog')?.showModal();
+  });
+
+  $('btn-close-vault-sync')?.addEventListener('click', () => {
+    $('vault-sync-dialog')?.close();
+  });
+
+  $('vault-provider-chips')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-vault-provider]');
+    if (!btn) return;
+    const found = VAULT_PROVIDERS.find((p) => p.id === btn.dataset.vaultProvider);
+    if (found) {
+      selectedVaultProvider = found;
+      renderVaultProviders();
+      $('vault-sync-status').textContent = `${found.icon} ${found.name}: ${found.desc}`;
+    }
+  });
+
+  $('file-vault-import')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const cards = parseVaultFileContent(text, selectedVaultProvider.name);
+      commitVaultCards(cards, selectedVaultProvider.name);
+    } catch (err) {
+      $('vault-sync-status').textContent = err.message || 'Could not parse vault file.';
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  $('btn-vault-fetch-api')?.addEventListener('click', async () => {
+    const url = $('input-vault-url')?.value || '';
+    const token = $('input-vault-token')?.value || '';
+    $('vault-sync-status').textContent = `Connecting to ${selectedVaultProvider.name} endpoint...`;
+    try {
+      const cards = await fetchPartnerVaultEndpoint(url, token, selectedVaultProvider.name);
+      commitVaultCards(cards, selectedVaultProvider.name);
+    } catch (err) {
+      $('vault-sync-status').textContent = err.message || 'Could not reach partner endpoint (check HTTPS & CORS).';
+    }
+  });
+
+  $('btn-vault-demo')?.addEventListener('click', () => {
+    const cards = DEMO_VAULT_SLABS.map((r) => normalizeVaultRecord(r, r.provider)).filter(Boolean);
+    commitVaultCards(cards, 'Demo Graded Vault');
   });
 
   // Binder Export & Import (includes embedded scanned card images)
