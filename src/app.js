@@ -43,7 +43,9 @@ import {
   createLiveCardScanner,
   parseStatLine,
   runCardOCR,
+  extractFrontNameQuery,
 } from './scanner.js';
+import { searchCareerPlayers, formatCareerStatLine } from './playerDb.js';
 import { FriendRoomClient, sanitizeRemoteCard } from './multiplayer.js';
 import {
   loadProfile,
@@ -1837,12 +1839,17 @@ function renderScanSportSelector() {
   updateLiveCardPreview();
 }
 
+let scanVerificationSource = null; // 'career_db' | 'back_ocr' | null
+let careerSportFilter = 'all';
+let frontOcrToken = 0;
+
 function updateScanVerificationBadge() {
   const badge = $('scan-verified-badge');
   if (!badge) return;
   if (scanVerified && !manualOverrideUnlocked) {
     badge.hidden = false;
-    badge.textContent = '✅ Verified Scan';
+    badge.textContent =
+      scanVerificationSource === 'career_db' ? '✅ Verified Career Stats' : '✅ Verified Back Scan';
     badge.style.color = '#86efac';
   } else if (manualOverrideUnlocked) {
     badge.hidden = false;
@@ -1880,6 +1887,7 @@ function collectScanCard() {
     imageUrl: scanFrontImageUrl,
   });
   card.verified = Boolean(scanVerified && !manualOverrideUnlocked);
+  card.verificationSource = card.verified ? scanVerificationSource || 'back_ocr' : 'manual';
   card.scanHash = card.verified ? scanFingerprint : null;
   return card;
 }
@@ -1887,7 +1895,7 @@ function collectScanCard() {
 function updateLiveCardPreview() {
   const card = collectScanCard();
   const badgeText = card.verified
-    ? `✅ Verified • OVR ${card.ovr}`
+    ? `${card.verificationSource === 'career_db' ? '✅ Career' : '✅ Verified'} • OVR ${card.ovr}`
     : manualOverrideUnlocked
     ? `⚠️ Manual • OVR ${card.ovr}`
     : `OVR ${card.ovr}`;
@@ -1956,24 +1964,121 @@ function setWizardStep(stepNum) {
     el.classList.toggle('is-done', n < stepNum);
   });
 
+  if (stepNum === 2) {
+    if ($('career-front-thumb') && scanFrontImageUrl) {
+      $('career-front-thumb').src = scanFrontImageUrl;
+      $('career-front-thumb').hidden = false;
+    }
+    if ($('wiz-career-panel')) $('wiz-career-panel').hidden = false;
+    if ($('wiz-back-ocr-panel')) $('wiz-back-ocr-panel').hidden = true;
+    renderCareerSearchResults();
+  }
+
   if (stepNum === 3) {
     updateScanVerificationBadge();
     updateLiveCardPreview();
   }
 }
 
+function renderCareerSearchResults() {
+  const listEl = $('player-search-results');
+  if (!listEl) return;
+  const query = $('input-player-search')?.value || '';
+  const matches = searchCareerPlayers(query, careerSportFilter, 12);
+  if (matches.length === 0) {
+    listEl.innerHTML = `<div class="career-empty-state">No exact match in local database.<br>Tap <strong>📷 Not listed? Scan Back</strong> below to read stats from your card back!</div>`;
+    return;
+  }
+  listEl.innerHTML = matches
+    .map(
+      (p) => `
+      <button type="button" class="career-player-row" data-career-id="${p.id}" role="option">
+        <div class="career-player-main">
+          <span class="career-player-name">${SPORTS[p.sport]?.icon || '🏅'} ${escapeHtml(p.name)}</span>
+          <span class="career-player-meta">${escapeHtml(p.team)} · ${escapeHtml(p.position)} · ${escapeHtml(p.era)}</span>
+        </div>
+        <span class="career-player-stats">${escapeHtml(formatCareerStatLine(p))}</span>
+      </button>
+    `
+    )
+    .join('');
+}
+
+async function selectCareerPlayer(player) {
+  if (!player) return;
+  scanSport = player.sport;
+  manualOverrideUnlocked = false;
+  if ($('chk-manual-override')) $('chk-manual-override').checked = false;
+  renderScanSportSelector();
+  $('input-name').value = player.name;
+  $('input-team').value = player.team;
+  $('input-pos').value = player.position;
+  $('input-year').value = player.era;
+  for (const [key, val] of Object.entries(player.rawStats)) {
+    const inp = document.querySelector(`#dynamic-stat-fields input[data-stat-key="${key}"]`);
+    if (inp) inp.value = val;
+  }
+  scanVerified = true;
+  scanVerificationSource = 'career_db';
+  scanFingerprint = await computeScanFingerprint(
+    `${scanFrontImageUrl || 'front'}|${player.id}`,
+    player.rawStats
+  );
+  $('wiz-step3-msg').textContent = `✅ Official career averages loaded for ${player.name} (${player.era}) — ${formatCareerStatLine(player)}.`;
+  triggerHaptic(12);
+  setWizardStep(3);
+}
+
+async function runFrontNameAutoDetect(imageDataUrl) {
+  if (!imageDataUrl || !navigator.onLine) return;
+  const myToken = ++frontOcrToken;
+  const hintEl = $('front-ocr-hint');
+  if (hintEl) hintEl.textContent = 'Reading athlete name from front of card...';
+  try {
+    const text = await runCardOCR(imageDataUrl, () => {});
+    if (myToken !== frontOcrToken) return;
+    const guessed = extractFrontNameQuery(text);
+    const searchEl = $('input-player-search');
+    if (guessed && searchEl && !searchEl.value.trim()) {
+      const matches = searchCareerPlayers(guessed, careerSportFilter, 12);
+      if (matches.length > 0) {
+        searchEl.value = guessed;
+        renderCareerSearchResults();
+        if (hintEl) hintEl.textContent = `✨ Detected "${guessed}" — tap your player below to lock career stats.`;
+        return;
+      }
+    }
+    if (hintEl) hintEl.textContent = 'Type your athlete’s name above to auto-fill verified career averages.';
+  } catch {
+    if (myToken === frontOcrToken && hintEl) {
+      hintEl.textContent = 'Offline mode: search 160+ legends & stars locally above.';
+    }
+  }
+}
+
 function resetScanWizard() {
   stopScannerCamera();
+  frontOcrToken += 1;
   scanCardType = 'athlete';
   $('btn-type-athlete')?.classList.add('is-active');
   $('btn-type-coach')?.classList.remove('is-active');
-  if ($('btn-wiz-to-step2')) $('btn-wiz-to-step2').textContent = 'Next: Scan Back →';
+  if ($('btn-wiz-to-step2')) $('btn-wiz-to-step2').textContent = 'Next: Pick Player →';
   scanFrontImageUrl = null;
   scanBackImageUrl = null;
   scanBackOcrDataUrl = null;
   scanVerified = false;
+  scanVerificationSource = null;
   scanFingerprint = null;
   manualOverrideUnlocked = false;
+  careerSportFilter = 'all';
+  if ($('input-player-search')) $('input-player-search').value = '';
+  if ($('front-ocr-hint')) $('front-ocr-hint').textContent = '';
+  if ($('career-front-thumb')) $('career-front-thumb').hidden = true;
+  document.querySelectorAll('#career-sport-filters [data-career-sport]').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.careerSport === 'all');
+  });
+  if ($('wiz-career-panel')) $('wiz-career-panel').hidden = false;
+  if ($('wiz-back-ocr-panel')) $('wiz-back-ocr-panel').hidden = true;
   $('chk-manual-override').checked = false;
   $('input-name').value = '';
   $('input-team').value = '';
@@ -2011,6 +2116,7 @@ async function processBackOfCardForStats(source, guideRectNorm = null) {
 
     if (parsed.matchedCount >= 1) {
       scanVerified = true;
+      scanVerificationSource = 'back_ocr';
       manualOverrideUnlocked = false;
       $('chk-manual-override').checked = false;
       scanFingerprint = await computeScanFingerprint(scanBackImageUrl, parsed.rawStats);
@@ -3312,7 +3418,7 @@ function initEvents() {
     scanCardType = 'athlete';
     $('btn-type-athlete').classList.add('is-active');
     $('btn-type-coach').classList.remove('is-active');
-    $('btn-wiz-to-step2').textContent = 'Next: Scan Back →';
+    $('btn-wiz-to-step2').textContent = 'Next: Pick Player →';
   });
   $('btn-type-coach').addEventListener('click', () => {
     scanCardType = 'coach';
@@ -3328,9 +3434,44 @@ function initEvents() {
       setWizardStep(3);
     } else {
       setWizardStep(2);
+      runFrontNameAutoDetect(scanFrontImageUrl);
     }
   });
   $('btn-wiz-back-to-1').addEventListener('click', () => setWizardStep(1));
+
+  // Step 2: Local Career-Averages Player Picker & Optional Back-Scan Fallback
+  $('input-player-search')?.addEventListener('input', () => {
+    renderCareerSearchResults();
+  });
+
+  $('career-sport-filters')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-career-sport]');
+    if (!btn) return;
+    careerSportFilter = btn.dataset.careerSport || 'all';
+    document.querySelectorAll('#career-sport-filters [data-career-sport]').forEach((b) => {
+      b.classList.toggle('is-active', b === btn);
+    });
+    renderCareerSearchResults();
+  });
+
+  $('player-search-results')?.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-career-id]');
+    if (!row) return;
+    const id = row.dataset.careerId;
+    const match = searchCareerPlayers('', 'all', 500).find((p) => p.id === id);
+    if (match) selectCareerPlayer(match);
+  });
+
+  $('btn-toggle-back-scan')?.addEventListener('click', () => {
+    if ($('wiz-career-panel')) $('wiz-career-panel').hidden = true;
+    if ($('wiz-back-ocr-panel')) $('wiz-back-ocr-panel').hidden = false;
+  });
+
+  $('btn-back-to-career')?.addEventListener('click', () => {
+    stopScannerCamera();
+    if ($('wiz-back-ocr-panel')) $('wiz-back-ocr-panel').hidden = true;
+    if ($('wiz-career-panel')) $('wiz-career-panel').hidden = false;
+  });
 
   $('btn-wiz-back-cam').addEventListener('click', () => startWizardCamera(2));
   $('btn-wiz-back-snap').addEventListener('click', async () => {

@@ -1010,3 +1010,41 @@ export async function runCardOCR(imageDataUrl, onProgress = () => {}) {
   });
   return result?.data?.text || '';
 }
+
+const CARD_BOILERPLATE_RE =
+  /\b(PANINI|TOPPS|PRIZM|OPTIC|DONRUSS|FLEER|BOWMAN|SELECT|MOSAIC|CHROME|UPPER|DECK|SCORE|HOOPS|ROOKIE|CARD|RC|OFFICIAL|LICENSED|EDITION|SERIES|LIMITED|CHROME|REFRACTOR|AUTO|NBA|NFL|MLB|NHL|WNBA|PLAYER|TEAM|YEAR|STATS)\b/gi;
+
+/**
+ * Extracts a clean 1–3 word athlete name query from noisy front-of-card OCR text
+ * so Step 2 can auto-suggest matching players from the local Career Averages DB.
+ */
+export function extractFrontNameQuery(ocrText) {
+  const lines = String(ocrText || '')
+    .split(/\r?\n/)
+    .map((l) =>
+      l
+        .replace(CARD_BOILERPLATE_RE, ' ')
+        .replace(/[^A-Za-z\s.'-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter(Boolean);
+
+  // Prefer a clean 2–3 word alphabetic line (typical trading-card nameplate)
+  for (const line of lines) {
+    const words = line.split(' ').filter((w) => w.length >= 2);
+    if (words.length >= 2 && words.length <= 3) {
+      return words.join(' ');
+    }
+  }
+  // Fallback: longest single word >= 4 chars (often a bold last name on the card front)
+  const allWords = lines
+    .join(' ')
+    .split(' ')
+    .filter((w) => w.length >= 4);
+  if (allWords.length > 0) {
+    allWords.sort((a, b) => b.length - a.length);
+    return allWords[0];
+  }
+  return '';
+}

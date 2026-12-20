@@ -304,6 +304,7 @@ export function awardXpToCards(cardIds, xpAmount) {
       };
     }
     nextCard.verified = card.verified;
+    nextCard.verificationSource = card.verificationSource || null;
     nextCard.scanHash = card.scanHash;
     summary.push({
       id: card.id,

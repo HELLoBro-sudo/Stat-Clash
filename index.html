@@ -231,7 +231,7 @@
             <div class="wizard-stepper" aria-label="Scan progress">
               <div class="wiz-step is-active" data-wiz-step="1"><span>1</span>Front</div>
               <div class="wiz-line"></div>
-              <div class="wiz-step" data-wiz-step="2"><span>2</span>Back</div>
+              <div class="wiz-step" data-wiz-step="2"><span>2</span>Player</div>
               <div class="wiz-line"></div>
               <div class="wiz-step" data-wiz-step="3"><span>3</span>Save</div>
             </div>
@@ -272,42 +272,75 @@
                   <button id="btn-wiz-front-retake" class="pill-btn" type="button" hidden>Retake</button>
                 </div>
                 <button id="btn-wiz-to-step2" class="action-btn accent full-width" type="button" hidden>
-                  Next: Scan Back →
+                  Next: Pick Player →
                 </button>
               </div>
             </div>
 
-            <!-- STEP 2: SCAN BACK -->
+            <!-- STEP 2: CONFIRM PLAYER (CAREER AVERAGES) + OPTIONAL BACK SCAN -->
             <div id="wiz-step-2" class="wiz-pane" hidden>
               <div class="wiz-head">
-                <h2>Step 2: Scan Back of Card</h2>
-                <p class="muted">Flip your card over and snap the stats—we’ll automatically read and verify them.</p>
+                <h2>Step 2: Confirm Player</h2>
+                <p class="muted">Pick your athlete to auto-fill verified career averages (100% offline &amp; free).</p>
               </div>
 
-              <div id="wiz-stage-2" class="wizard-stage">
-                <video id="wiz-video-2" playsinline muted hidden></video>
-                <canvas id="wiz-overlay-2" class="scan-overlay-canvas" hidden></canvas>
-                <div id="wiz-hud-2" class="scan-hud-pill" hidden aria-live="polite">Align card inside frame</div>
-                <button id="btn-wiz-auto-2" class="scan-auto-toggle" type="button" hidden>⚡ Auto: ON</button>
-                <img id="scan-back-img" alt="Cropped back of sports card" hidden />
-                <div id="back-placeholder" class="scan-thumb-empty">
-                  <span style="font-size:2.4rem;">📊</span>
-                  <p style="margin:4px 0 0;">Flip card to scan back stats</p>
+              <div id="wiz-career-panel" class="career-picker-panel">
+                <div class="career-search-header">
+                  <img id="career-front-thumb" class="career-front-thumb" alt="Front preview" hidden />
+                  <div class="career-search-col">
+                    <input
+                      id="input-player-search"
+                      class="career-search-input"
+                      type="search"
+                      placeholder="Search player (e.g. Jordan, Ohtani, Mahomes, Gretzky)..."
+                      autocomplete="off"
+                    />
+                    <div id="career-sport-filters" class="preset-chips" style="margin-top:6px;">
+                      <button type="button" class="chip-btn is-active" data-career-sport="all">All</button>
+                      <button type="button" class="chip-btn" data-career-sport="basketball">🏀</button>
+                      <button type="button" class="chip-btn" data-career-sport="football">🏈</button>
+                      <button type="button" class="chip-btn" data-career-sport="baseball">⚾</button>
+                      <button type="button" class="chip-btn" data-career-sport="hockey">🏒</button>
+                    </div>
+                  </div>
                 </div>
-                <div id="wiz-guide-2" class="card-frame-guide" hidden aria-hidden="true"></div>
+
+                <p id="front-ocr-hint" class="ocr-status" style="margin:4px 0 6px;font-size:0.74rem;" aria-live="polite"></p>
+                <div id="player-search-results" class="career-results-list" role="listbox" aria-label="Matching athletes"></div>
+
+                <div class="wiz-sub-row" style="margin-top:8px;">
+                  <button id="btn-wiz-back-to-1" class="pill-btn" type="button">← Front</button>
+                  <button id="btn-toggle-back-scan" class="pill-btn" type="button">📷 Not listed? Scan Back</button>
+                </div>
               </div>
 
-              <p id="ocr-status" class="ocr-status" style="text-align:center;" aria-live="polite"></p>
+              <!-- Optional Back-of-Card OCR Fallback for rookies / minor-league / custom cards -->
+              <div id="wiz-back-ocr-panel" hidden>
+                <div id="wiz-stage-2" class="wizard-stage">
+                  <video id="wiz-video-2" playsinline muted hidden></video>
+                  <canvas id="wiz-overlay-2" class="scan-overlay-canvas" hidden></canvas>
+                  <div id="wiz-hud-2" class="scan-hud-pill" hidden aria-live="polite">Align card inside frame</div>
+                  <button id="btn-wiz-auto-2" class="scan-auto-toggle" type="button" hidden>⚡ Auto: ON</button>
+                  <img id="scan-back-img" alt="Cropped back of sports card" hidden />
+                  <div id="back-placeholder" class="scan-thumb-empty">
+                    <span style="font-size:2.4rem;">📊</span>
+                    <p style="margin:4px 0 0;">Flip card to scan back stats</p>
+                  </div>
+                  <div id="wiz-guide-2" class="card-frame-guide" hidden aria-hidden="true"></div>
+                </div>
 
-              <div class="wiz-actions">
-                <button id="btn-wiz-back-cam" class="action-btn accent full-width" type="button">📷 Scan Back</button>
-                <button id="btn-wiz-back-snap" class="action-btn primary full-width" type="button" hidden>📸 Snap Back &amp; Auto-Read</button>
-                <div class="wiz-sub-row">
-                  <button id="btn-wiz-back-to-1" class="pill-btn" type="button">← Back</button>
-                  <label class="pill-btn file-btn">
-                    Upload Back
-                    <input id="file-back-input" type="file" accept="image/*" capture="environment" hidden />
-                  </label>
+                <p id="ocr-status" class="ocr-status" style="text-align:center;" aria-live="polite"></p>
+
+                <div class="wiz-actions">
+                  <button id="btn-wiz-back-cam" class="action-btn accent full-width" type="button">📷 Scan Back</button>
+                  <button id="btn-wiz-back-snap" class="action-btn primary full-width" type="button" hidden>📸 Snap Back &amp; Auto-Read</button>
+                  <div class="wiz-sub-row">
+                    <button id="btn-back-to-career" class="pill-btn" type="button">← Career Search</button>
+                    <label class="pill-btn file-btn">
+                      Upload Back
+                      <input id="file-back-input" type="file" accept="image/*" capture="environment" hidden />
+                    </label>
+                  </div>
                 </div>
               </div>
             </div>
@@ -329,7 +362,7 @@
               </button>
 
               <div class="wiz-sub-row">
-                <button id="btn-wiz-rescan" class="pill-btn" type="button">🔄 Rescan Back</button>
+                <button id="btn-wiz-rescan" class="pill-btn" type="button">🔄 Change Player</button>
                 <button id="btn-wiz-start-over" class="pill-btn" type="button">Start Over</button>
               </div>
 

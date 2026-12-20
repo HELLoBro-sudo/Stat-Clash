@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stat-clash-v45';
+const CACHE_NAME = 'stat-clash-v46';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './manifest.webmanifest',
   './src/engine.js',
   './src/cards.js',
+  './src/playerDb.js',
   './src/scanner.js',
   './src/multiplayer.js',
   './src/progression.js',
