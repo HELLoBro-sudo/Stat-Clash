@@ -97,6 +97,7 @@ export function sanitizeRemoteCard(card) {
       moves: [],
       benchPassive: { name: '2× Coaching Assist', desc: 'Instant +50% Attack & +2 Energy when drawn!' },
       imageUrl: isSafeImageUrl(card.imageUrl) ? card.imageUrl : null,
+      backImageUrl: isSafeImageUrl(card.backImageUrl) ? card.backImageUrl : null,
     };
   }
 
@@ -137,6 +138,7 @@ export function sanitizeRemoteCard(card) {
         ],
     benchPassive: SPORTS[sport].benchPassive,
     imageUrl: isSafeImageUrl(card.imageUrl) ? card.imageUrl : null,
+    backImageUrl: isSafeImageUrl(card.backImageUrl) ? card.backImageUrl : null,
   };
 }
 

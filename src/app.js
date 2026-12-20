@@ -465,45 +465,53 @@ function openCardInspector(card) {
     currentHp: typeof card.currentHp === 'number' ? card.currentHp : null,
   });
 
-  // Classic Cardboard Stat-Back Table
+  // Visual Back Image (if card has a real scanned/imported back photo) OR Classic Cardboard Stat-Back Table
   const backEl = $('inspect-card-back');
   if (backEl) {
-    const rawEntries = card.rawStats ? Object.entries(card.rawStats) : [];
-    const statRows = rawEntries.length
-      ? rawEntries
-          .map(([k, v]) => {
-            const fieldDef = sportDef.statFields?.find((f) => f.key === k);
-            const label = fieldDef ? `${fieldDef.label} (${fieldDef.full})` : k.toUpperCase();
-            return `<tr><td>${escapeHtml(label)}</td><td style="text-align:right;color:#10b981;">${escapeHtml(String(v))}</td></tr>`;
-          })
-          .join('')
-      : `<tr><td colspan="2" style="color:#94a3b8;">${card.cardType === 'coach' ? 'Instant 2× Coaching Assist Card' : 'Custom / Starter Profile'}</td></tr>`;
+    if (card.backImageUrl) {
+      backEl.style.padding = '0';
+      backEl.style.overflow = 'hidden';
+      backEl.innerHTML = `<img src="${card.backImageUrl}" alt="${escapeHtml(card.name)} card back" style="width:100%;height:100%;object-fit:cover;border-radius:12px;display:block;" />`;
+    } else {
+      backEl.style.padding = '12px';
+      backEl.style.overflow = 'visible';
+      const rawEntries = card.rawStats ? Object.entries(card.rawStats) : [];
+      const statRows = rawEntries.length
+        ? rawEntries
+            .map(([k, v]) => {
+              const fieldDef = sportDef.statFields?.find((f) => f.key === k);
+              const label = fieldDef ? `${fieldDef.label} (${fieldDef.full})` : k.toUpperCase();
+              return `<tr><td>${escapeHtml(label)}</td><td style="text-align:right;color:#10b981;">${escapeHtml(String(v))}</td></tr>`;
+            })
+            .join('')
+        : `<tr><td colspan="2" style="color:#94a3b8;">${card.cardType === 'coach' ? 'Instant 2× Coaching Assist Card' : 'Custom / Starter Profile'}</td></tr>`;
 
-    const verifySeal = card.vaultProvider
-      ? `🔗 ${escapeHtml(card.vaultProvider)}${card.vaultCert ? ` #${escapeHtml(card.vaultCert)}` : ''}`
-      : card.verified
-      ? card.verificationSource === 'career_db'
-        ? '✅ Verified Career Averages'
-        : '✅ Verified Card Scan'
-      : '🃏 Collector Edition Card';
+      const verifySeal = card.vaultProvider
+        ? `🔗 ${escapeHtml(card.vaultProvider)}${card.vaultCert ? ` #${escapeHtml(card.vaultCert)}` : ''}`
+        : card.verified
+        ? card.verificationSource === 'career_db'
+          ? '✅ Verified Career Averages'
+          : '✅ Verified Card Scan'
+        : '🃏 Collector Edition Card';
 
-    backEl.innerHTML = `
-      <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(197,162,111,0.35);padding-bottom:6px;margin-bottom:6px;">
-          <strong style="font-size:0.86rem;color:#f8fafc;">${sportDef.icon} ${escapeHtml(card.name)}</strong>
-          <span style="color:#c5a26f;font-weight:800;">${escapeHtml(card.position || 'STAR')}</span>
+      backEl.innerHTML = `
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(197,162,111,0.35);padding-bottom:6px;margin-bottom:6px;">
+            <strong style="font-size:0.86rem;color:#f8fafc;">${sportDef.icon} ${escapeHtml(card.name)}</strong>
+            <span style="color:#c5a26f;font-weight:800;">${escapeHtml(card.position || 'STAR')}</span>
+          </div>
+          <div style="color:#94a3b8;font-size:0.72rem;margin-bottom:8px;">${escapeHtml(card.team || 'Custom')} · Era ${escapeHtml(card.year || '2024')}</div>
+          <table class="stat-back-table">
+            <thead><tr><th>Official Stat</th><th style="text-align:right;">Value</th></tr></thead>
+            <tbody>${statRows}</tbody>
+          </table>
         </div>
-        <div style="color:#94a3b8;font-size:0.72rem;margin-bottom:8px;">${escapeHtml(card.team || 'Custom')} · Era ${escapeHtml(card.year || '2024')}</div>
-        <table class="stat-back-table">
-          <thead><tr><th>Official Stat</th><th style="text-align:right;">Value</th></tr></thead>
-          <tbody>${statRows}</tbody>
-        </table>
-      </div>
-      <div style="border-top:1px solid rgba(148,163,184,0.2);padding-top:6px;font-size:0.7rem;display:flex;justify-content:space-between;align-items:center;">
-        <span style="color:#86efac;font-weight:700;">${verifySeal}</span>
-        <span style="color:#94a3b8;">XP ${card.xp || 0}</span>
-      </div>
-    `;
+        <div style="border-top:1px solid rgba(148,163,184,0.2);padding-top:6px;font-size:0.7rem;display:flex;justify-content:space-between;align-items:center;">
+          <span style="color:#86efac;font-weight:700;">${verifySeal}</span>
+          <span style="color:#94a3b8;">XP ${card.xp || 0}</span>
+        </div>
+      `;
+    }
   }
 
   // Show Delete button only for user-scanned cards (never Starter Deck) when not mid-battle
@@ -2083,6 +2091,7 @@ function collectScanCard() {
   card.verified = Boolean(scanVerified && !manualOverrideUnlocked);
   card.verificationSource = card.verified ? scanVerificationSource || 'back_ocr' : 'manual';
   card.scanHash = card.verified ? scanFingerprint : null;
+  if (scanBackImageUrl) card.backImageUrl = scanBackImageUrl;
   return card;
 }
 
