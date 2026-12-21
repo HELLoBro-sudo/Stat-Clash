@@ -23,6 +23,7 @@ import {
   loadRoster,
   addCardToRoster,
   deleteCardFromRoster,
+  resetRosterToStarter,
   ensureStarterDeckInRoster,
   awardXpToCards,
   exportBinderFile,
@@ -3843,6 +3844,15 @@ function initEvents() {
   $('btn-binder-9pocket')?.addEventListener('click', () => {
     binderNinePocket = !binderNinePocket;
     renderBinder();
+  });
+  $('btn-reset-binder')?.addEventListener('click', () => {
+    roster = resetRosterToStarter();
+    selectedLineupIds = [];
+    binderScansOnly = false;
+    binderSearchQuery = '';
+    if ($('binder-search')) $('binder-search').value = '';
+    renderBinder();
+    $('binder-status').textContent = '🧹 Binder reset cleanly to the 20-card Starter Deck (all original fake athletes).';
   });
   $('btn-saved-home').addEventListener('click', () => {
     $('scan-saved-dialog').close();

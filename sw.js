@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stat-clash-v54';
+const CACHE_NAME = 'stat-clash-v55';
 const ASSETS = [
   './',
   './index.html',
@@ -29,9 +29,20 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Network-First with Offline Cache Fallback so GitHub Pages updates appear on the first refresh
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((res) => {
+        if (res && res.status === 200) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

@@ -234,6 +234,12 @@ export function deleteCardFromRoster(cardId) {
   return roster;
 }
 
+export function resetRosterToStarter() {
+  const starter = [...DEFAULT_STARTER_DECK, ...DEFAULT_COACH_CARDS];
+  saveRoster(starter);
+  return starter;
+}
+
 export function ensureStarterDeckInRoster() {
   const roster = loadRoster();
   const existingIds = new Set(roster.map((c) => c.id));
