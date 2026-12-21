@@ -4506,17 +4506,18 @@ body.is-battle-fullscreen .main-content {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 4px 8px 8px;
+  padding: 2px 2px 8px;
 }
 .drawer-title {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   color: #f8fafc;
 }
+.drawer-home-btn,
 .drawer-close-btn {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 99px;
   border: none;
   background: rgba(255, 255, 255, 0.08);
@@ -4526,11 +4527,23 @@ body.is-battle-fullscreen .main-content {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+.drawer-home-btn {
+  color: #c5a26f;
+  background: rgba(197, 162, 111, 0.14);
+}
+.drawer-home-btn:hover {
+  background: rgba(197, 162, 111, 0.26);
+  color: #fde68a;
 }
 .drawer-close-btn:hover {
   background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
+}
+.drawer-home-btn:active,
+.drawer-close-btn:active {
+  transform: scale(0.94);
 }
 .nav-drawer-dialog .drawer-list {
   display: flex;

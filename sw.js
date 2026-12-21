@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stat-clash-v61';
+const CACHE_NAME = 'stat-clash-v62';
 const ASSETS = [
   './',
   './index.html',
