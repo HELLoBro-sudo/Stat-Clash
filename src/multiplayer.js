@@ -50,7 +50,8 @@ function normalizeCode(code) {
 
 function isSafeImageUrl(url) {
   if (!url || typeof url !== 'string') return false;
-  if (url.length > 160000) return false; // Cap payload size (~160KB)
+  if (/^https:\/\/[^\s"'<>]{8,500}$/i.test(url.trim())) return true;
+  if (url.length > 160000) return false; // Cap embedded base64 payload size (~160KB)
   if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url)) return true;
   if (url.startsWith('data:image/svg+xml;utf8,')) {
     try {
