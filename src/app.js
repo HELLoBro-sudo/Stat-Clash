@@ -3846,6 +3846,13 @@ function initEvents() {
     renderBinder();
   });
   $('btn-reset-binder')?.addEventListener('click', () => {
+    $('reset-binder-dialog')?.showModal();
+  });
+  $('btn-cancel-reset-binder')?.addEventListener('click', () => {
+    $('reset-binder-dialog')?.close();
+  });
+  $('btn-confirm-reset-binder')?.addEventListener('click', () => {
+    $('reset-binder-dialog')?.close();
     roster = resetRosterToStarter();
     selectedLineupIds = [];
     binderScansOnly = false;

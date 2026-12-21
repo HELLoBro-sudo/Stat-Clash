@@ -805,6 +805,19 @@
       <p id="vault-sync-status" class="ocr-status" style="margin:8px 0 0;text-align:center;" aria-live="polite"></p>
     </dialog>
 
+    <!-- Confirm Reset Binder Dialog -->
+    <dialog id="reset-binder-dialog" class="result-dialog">
+      <div class="dialog-body">
+        <div class="result-icon">⚠️</div>
+        <h2 style="margin:0 0 6px;">Reset Binder?</h2>
+        <p class="muted">Are you sure you want to reset your deck to the default Starter Deck? Any scanned or imported cards not exported will be removed from this browser.</p>
+        <div class="dialog-actions" style="margin-top:14px;">
+          <button id="btn-cancel-reset-binder" class="action-btn secondary" type="button">Cancel</button>
+          <button id="btn-confirm-reset-binder" class="action-btn primary" style="background:#dc2626;border-color:#ef4444;" type="button">Yes, Reset Deck</button>
+        </div>
+      </div>
+    </dialog>
+
     <!-- Native Modal Dialog for Match Result -->
     <dialog id="result-dialog" class="result-dialog">
       <div class="dialog-body">
