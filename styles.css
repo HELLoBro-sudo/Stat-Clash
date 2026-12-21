@@ -4141,3 +4141,63 @@ body.is-battle-fullscreen .main-content {
   background: rgba(10, 12, 18, 0.65);
   margin-bottom: 8px;
 }
+
+
+/* === DESKTOP PLAYMAT & PROPORTION CALIBRATION (MATCHES MOBILE BALANCE) === */
+@media (min-width: 640px) {
+  .app-shell {
+    max-width: 580px !important;
+    margin: 0 auto;
+    border-inline: 1px solid rgba(148, 163, 184, 0.16);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+  }
+  body.is-battle-fullscreen .topbar {
+    max-width: 580px !important;
+  }
+  .start-menu-card {
+    max-width: 500px;
+    margin: 0 auto;
+  }
+  .playmat-board {
+    max-width: 540px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 10px 10px 8px;
+    gap: 6px;
+  }
+  .playmat-half {
+    grid-template-columns: 64px minmax(0, 1fr) 64px !important;
+    gap: 8px;
+    padding: 6px;
+  }
+  /* Hero Active Fighting Card stays clearly larger than Bench Cards */
+  .mat-active-slot {
+    max-width: 204px !important;
+    width: 100%;
+    margin: 0 auto;
+    padding: 5px;
+  }
+  .player-mat:not(.is-defending) .card-art-frame,
+  .opponent-mat:not(.is-defending) .card-art-frame {
+    aspect-ratio: 5 / 6;
+  }
+  /* Bench Cards stay compact and evenly proportioned beneath the Active Card */
+  .mat-bench-wrap {
+    max-width: 320px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .mat-bench-row {
+    gap: 8px;
+    justify-content: center;
+  }
+  .bench-card {
+    max-width: 100px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 4px;
+  }
+  .bench-art {
+    aspect-ratio: 5 / 6;
+  }
+}
