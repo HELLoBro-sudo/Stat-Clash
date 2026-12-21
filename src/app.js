@@ -3841,10 +3841,10 @@ function initEvents() {
     setTimeout(() => {
       binderPage = next;
       renderBinder();
-    }, 185);
+    }, 250);
     setTimeout(() => {
       grid?.classList.remove('is-turning-next', 'is-turning-prev');
-    }, 450);
+    }, 580);
   };
 
   $('btn-binder-prev')?.addEventListener('click', () => turnBinderBookPage(-1));
