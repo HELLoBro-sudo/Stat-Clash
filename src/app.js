@@ -403,6 +403,8 @@ let binderSearchQuery = '';
 let binderSortMode = 'ovr';
 let binderScansOnly = false;
 let binderNinePocket = false;
+let binderPage = 0;
+let binderPageCount = 1;
 let friendSeriesScore = { me: 0, friend: 0 };
 
 function getParallelLabel(rarity) {
@@ -766,7 +768,10 @@ function renderStartMenuProgression() {
             <span>${p.wins}W–${p.losses}L</span>
           </div>
         </div>
-        <div class="playmat-picker-row">${matsHtml}</div>
+        <details class="playmat-disclosure">
+          <summary>🏟️ Stadium Playmat: ${PLAYMAT_THEMES.find((m) => m.id === curMat)?.name || 'Obsidian Arena'} ▾</summary>
+          <div class="playmat-picker-row">${matsHtml}</div>
+        </details>
       </div>
     `;
   }
@@ -774,6 +779,10 @@ function renderStartMenuProgression() {
   const list = $('daily-bounties-list');
   if (list) {
     const bData = loadDailyBounties();
+    const doneCount = bData.items.filter((b) => b.claimed).length;
+    if ($('bounties-summary-count')) {
+      $('bounties-summary-count').textContent = `${doneCount}/${bData.items.length} done ▾`;
+    }
     list.innerHTML = bData.items
       .map(
         (b) => `
@@ -2453,10 +2462,11 @@ function renderBinder() {
   $('btn-binder-scans-only')?.classList.toggle('is-active', binderScansOnly);
   $('btn-binder-9pocket')?.classList.toggle('is-active', binderNinePocket);
   $('binder-grid')?.classList.toggle('is-nine-pocket', binderNinePocket);
+  $('binder-book-stage')?.classList.toggle('is-book', binderNinePocket);
 
   $('lineup-count').textContent =
     selectedLineupIds.length === 0
-      ? 'Random 20-Card Shuffle'
+      ? 'Random 20-Card'
       : `${selectedLineupIds.length} / 4 Pinned`;
 
   let visible = roster.filter((c) => {
@@ -2479,24 +2489,44 @@ function renderBinder() {
     return (b.ovr || 0) - (a.ovr || 0);
   });
 
+  const pagerEl = $('binder-pager');
   if (visible.length === 0) {
+    if (pagerEl) pagerEl.hidden = true;
     $('binder-grid').innerHTML = `<div class="career-empty-state" style="grid-column:1/-1;">No cards match that filter. Scan a card or clear your search!</div>`;
     return;
   }
 
-  $('binder-grid').innerHTML = visible
-    .map((card) => {
-      const idx = selectedLineupIds.indexOf(card.id);
-      const isSelected = idx !== -1;
-      const tag = idx === 0 ? 'ACTIVE' : isSelected ? `BENCH ${idx}` : '';
-      return `
-        <div class="binder-card-wrap ${isSelected ? 'is-selected' : ''}" data-binder-id="${card.id}">
-          ${isSelected ? `<span class="lineup-tag">${tag}</span>` : ''}
-          ${renderCardMarkup(card, { showHp: false })}
-        </div>
-      `;
-    })
-    .join('');
+  let pageCards = visible;
+  let emptySlotsHtml = '';
+  if (binderNinePocket) {
+    const PER_PAGE = 9;
+    binderPageCount = Math.max(1, Math.ceil(visible.length / PER_PAGE));
+    binderPage = Math.max(0, Math.min(binderPage, binderPageCount - 1));
+    pageCards = visible.slice(binderPage * PER_PAGE, (binderPage + 1) * PER_PAGE);
+    const padCount = PER_PAGE - pageCards.length;
+    emptySlotsHtml = Array.from({ length: padCount }, () => `<div class="binder-pocket-empty">Empty Pocket</div>`).join('');
+    if (pagerEl) pagerEl.hidden = false;
+    if ($('binder-page-label')) $('binder-page-label').textContent = `Page ${binderPage + 1} of ${binderPageCount}`;
+    if ($('btn-binder-prev')) $('btn-binder-prev').disabled = binderPage <= 0;
+    if ($('btn-binder-next')) $('btn-binder-next').disabled = binderPage >= binderPageCount - 1;
+  } else {
+    if (pagerEl) pagerEl.hidden = true;
+  }
+
+  $('binder-grid').innerHTML =
+    pageCards
+      .map((card) => {
+        const idx = selectedLineupIds.indexOf(card.id);
+        const isSelected = idx !== -1;
+        const tag = idx === 0 ? 'ACTIVE' : isSelected ? `BENCH ${idx}` : '';
+        return `
+          <div class="binder-card-wrap ${isSelected ? 'is-selected' : ''}" data-binder-id="${card.id}">
+            ${isSelected ? `<span class="lineup-tag">${tag}</span>` : ''}
+            ${renderCardMarkup(card, { showHp: false })}
+          </div>
+        `;
+      })
+      .join('') + emptySlotsHtml;
 }
 
 // --- Private Friend Multiplayer Sync Controller ---
@@ -3170,40 +3200,7 @@ function initEvents() {
     startNewMatch();
   });
 
-  $('btn-menu-create-code').addEventListener('click', async () => {
-    const code = await friendClient.createRoom();
-    const menuBox = $('menu-room-code-display');
-    menuBox.textContent = code;
-    menuBox.hidden = false;
-    $('btn-menu-copy-code').hidden = false;
-    // Also mirror into Friend modal
-    $('room-code-display').textContent = code;
-    $('room-code-display').hidden = false;
-    $('btn-copy-code').hidden = false;
-    $('btn-leave-friend').hidden = false;
-  });
-
-  $('btn-menu-copy-code').addEventListener('click', async () => {
-    const code = $('menu-room-code-display').textContent;
-    try {
-      await navigator.clipboard.writeText(code);
-      $('btn-menu-copy-code').textContent = 'Copied ✓';
-      setTimeout(() => ($('btn-menu-copy-code').textContent = 'Copy'), 1500);
-    } catch {
-      $('menu-friend-status').textContent = `Share this code with your friend: ${code}`;
-    }
-  });
-
-  $('btn-menu-join-code').addEventListener('click', async () => {
-    try {
-      await friendClient.joinRoom($('input-menu-room-code').value);
-      $('btn-leave-friend').hidden = false;
-    } catch (err) {
-      $('menu-friend-status').textContent = err.message;
-    }
-  });
-
-  $('btn-menu-tutorial').addEventListener('click', openTutorialMode);
+  $('btn-menu-tutorial')?.addEventListener('click', openTutorialMode);
   $('btn-close-tutorial').addEventListener('click', () => $('tutorial-dialog').close());
   $('btn-tut-prev').addEventListener('click', () => {
     if (tutorialStepIdx > 0) {
@@ -3418,8 +3415,8 @@ function initEvents() {
     $('chat-unread-dot').hidden = true;
     $('room-code-display').hidden = true;
     $('btn-copy-code').hidden = true;
-    $('menu-room-code-display').hidden = true;
-    $('btn-menu-copy-code').hidden = true;
+    if ($('menu-room-code-display')) $('menu-room-code-display').hidden = true;
+    if ($('btn-menu-copy-code')) $('btn-menu-copy-code').hidden = true;
     $('btn-leave-friend').hidden = true;
     $('friend-dialog').close();
     startNewMatch();
@@ -3828,21 +3825,53 @@ function initEvents() {
     $('binder-status').textContent = '🗑 Card removed from your Binder.';
   });
 
-  // Collector's Binder Search, Sort, My Scans Only & 9-Pocket View
+  // Collector's Binder Search, Sort, My Scans Only & 3D 9-Pocket Page-Turning Book
+  const turnBinderBookPage = (delta) => {
+    if (!binderNinePocket) return;
+    const next = binderPage + delta;
+    if (next < 0 || next >= binderPageCount) return;
+    const grid = $('binder-grid');
+    const animClass = delta > 0 ? 'is-turning-next' : 'is-turning-prev';
+    if (grid) {
+      grid.classList.remove('is-turning-next', 'is-turning-prev');
+      void grid.offsetWidth;
+      grid.classList.add(animClass);
+    }
+    triggerHaptic(10);
+    setTimeout(() => {
+      binderPage = next;
+      renderBinder();
+    }, 185);
+    setTimeout(() => {
+      grid?.classList.remove('is-turning-next', 'is-turning-prev');
+    }, 450);
+  };
+
+  $('btn-binder-prev')?.addEventListener('click', () => turnBinderBookPage(-1));
+  $('btn-binder-next')?.addEventListener('click', () => turnBinderBookPage(1));
+
+  $('btn-menu-open-friend')?.addEventListener('click', () => {
+    $('friend-dialog')?.showModal();
+  });
+
   $('binder-search')?.addEventListener('input', (e) => {
     binderSearchQuery = e.target.value.trim().toLowerCase();
+    binderPage = 0;
     renderBinder();
   });
   $('binder-sort')?.addEventListener('change', (e) => {
     binderSortMode = e.target.value || 'ovr';
+    binderPage = 0;
     renderBinder();
   });
   $('btn-binder-scans-only')?.addEventListener('click', () => {
     binderScansOnly = !binderScansOnly;
+    binderPage = 0;
     renderBinder();
   });
   $('btn-binder-9pocket')?.addEventListener('click', () => {
     binderNinePocket = !binderNinePocket;
+    binderPage = 0;
     renderBinder();
   });
   $('btn-reset-binder')?.addEventListener('click', () => {

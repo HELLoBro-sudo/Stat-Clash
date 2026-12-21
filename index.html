@@ -64,51 +64,30 @@
               </label>
 
               <button id="btn-menu-local" class="action-btn primary menu-big-btn" type="button">
-                <span>🤖 Start Local Match (vs CPU)</span>
-                <small>Solo 20-card battle with opening coin flip</small>
+                <span>⚔️ Start Local Match</span>
+                <small>Solo 20-card battle vs CPU</small>
               </button>
 
-              <button id="btn-menu-tutorial" class="action-btn ghost menu-big-btn" type="button">
-                <span>🎓 Tutorial Mode (How to Play)</span>
-                <small>Interactive walkthrough of stats, types, dice &amp; Locker Room</small>
+              <button id="btn-menu-open-friend" class="action-btn secondary menu-big-btn" type="button">
+                <span>👥 Play a Friend (Private Code)</span>
+                <small>Invite or join an encrypted P2P match</small>
               </button>
-
-              <div class="menu-friend-panel">
-                <div class="menu-friend-header">
-                  <strong>🔒 Private Friend Match</strong>
-                  <span class="muted" style="margin:0;font-size:0.72rem;">Invite-only encrypted P2P</span>
-                </div>
-                <div class="inline-parse">
-                  <button id="btn-menu-create-code" class="action-btn accent" style="flex:1;" type="button">
-                    👥 Invite a Friend (Generate Code)
-                  </button>
-                  <button id="btn-menu-copy-code" class="pill-btn" type="button" hidden>Copy</button>
-                </div>
-                <div id="menu-room-code-display" class="room-code-box" hidden></div>
-
-                <div class="friend-divider" style="margin:8px 0;"><span>OR JOIN WITH CODE</span></div>
-
-                <div class="inline-parse">
-                  <input id="input-menu-room-code" class="friend-code-input" type="text" placeholder="e.g. SC-7K4M-9P2X" autocomplete="off" />
-                  <button id="btn-menu-join-code" class="action-btn secondary" type="button">Join</button>
-                </div>
-                <p id="menu-friend-status" class="ocr-status" style="margin:6px 0 0;"></p>
-              </div>
             </div>
 
-            <!-- Daily Gameday Bounties -->
-            <div class="bounties-card">
-              <div class="bounties-header">
+            <!-- Collapsible Daily Gameday Bounties -->
+            <details class="bounties-card menu-disclosure">
+              <summary class="bounties-header menu-disclosure-sum">
                 <strong>🎯 Daily Gameday Bounties</strong>
-                <span class="muted" style="margin:0;font-size:0.68rem;">Resets daily</span>
-              </div>
-              <div id="daily-bounties-list" class="bounties-list"></div>
-            </div>
+                <span id="bounties-summary-count" class="muted" style="margin:0;font-size:0.7rem;">Tap to view</span>
+              </summary>
+              <div id="daily-bounties-list" class="bounties-list" style="margin-top:8px;"></div>
+            </details>
 
             <div class="menu-quick-links">
               <button id="btn-menu-scan" class="pill-btn" type="button">📷 Scan</button>
-              <button id="btn-menu-decks" class="pill-btn" type="button">🗂️ My Decks</button>
+              <button id="btn-menu-decks" class="pill-btn" type="button">🗂️ Decks</button>
               <button id="btn-menu-binder" class="pill-btn" type="button">🃏 Binder</button>
+              <button id="btn-menu-tutorial" class="pill-btn" type="button">🎓 Guide</button>
             </div>
           </div>
 
@@ -400,46 +379,69 @@
           </div>
         </section>
 
-        <!-- TAB 3: BINDER & LINEUP -->
+        <!-- TAB 3: BINDER & 3D 9-POCKET BOOK -->
         <section id="tab-binder" class="tab-panel" aria-label="Card Binder">
-          <div class="panel-card">
-            <div class="binder-header">
+          <div class="panel-card binder-compact-panel">
+            <div class="binder-header" style="margin-bottom:8px;">
               <div>
-                <h2>Your Card Binder</h2>
-                <p class="muted">Tap any card to zoom in &amp; inspect—double-tap while zoomed to flip to its career stat back.</p>
+                <h2 style="margin:0 0 2px;">Card Binder</h2>
+                <p class="muted" style="margin:0;font-size:0.76rem;">Tap any card to zoom &amp; double-tap to flip.</p>
               </div>
-              <span id="lineup-count" class="pill-badge">4 / 4 Selected</span>
+              <span id="lineup-count" class="pill-badge">4 / 4 Pinned</span>
             </div>
-            <div class="preset-row" style="margin-top:0; margin-bottom:10px;">
-              <span class="field-label">Quick Starter Lineups:</span>
-              <div id="starter-lineup-presets" class="preset-chips"></div>
-            </div>
-            <div class="scanner-actions" style="margin-bottom:10px;">
-              <button id="btn-open-vault-sync" class="action-btn accent small-btn" type="button">🔗 Sync Vault</button>
-              <button id="btn-export-binder" class="action-btn primary small-btn" type="button">📤 Export Binder</button>
-              <label class="action-btn secondary small-btn file-btn">
-                📥 Import JSON
-                <input id="file-import-binder" type="file" accept=".json,application/json" hidden />
-              </label>
-            </div>
+
             <div class="binder-toolbar">
-              <input id="binder-search" class="career-search-input" type="search" placeholder="Search binder (player, team, year)..." autocomplete="off" />
+              <input id="binder-search" class="career-search-input" type="search" placeholder="Search player, team, year..." autocomplete="off" />
               <select id="binder-sort" class="binder-sort-select" aria-label="Sort binder">
-                <option value="ovr">Sort: OVR ↓</option>
-                <option value="level">Sort: Level ↓</option>
-                <option value="rarity">Sort: Rarity ↓</option>
-                <option value="newest">Sort: Newest</option>
+                <option value="ovr">OVR ↓</option>
+                <option value="level">Lv. ↓</option>
+                <option value="rarity">Rarity ↓</option>
+                <option value="newest">Newest</option>
               </select>
             </div>
+
             <div class="binder-view-toggles">
-              <button id="btn-binder-scans-only" class="chip-btn" type="button">📸 My Scans Only</button>
-              <button id="btn-binder-9pocket" class="chip-btn" type="button">🗂️ 9-Pocket View</button>
-              <button id="btn-reset-binder" class="chip-btn" type="button" style="color:#fca5a5;border-color:rgba(239,68,68,0.4);">🧹 Reset to Starter</button>
+              <button id="btn-binder-9pocket" class="chip-btn" type="button">📖 9-Pocket Book</button>
+              <button id="btn-binder-scans-only" class="chip-btn" type="button">📸 My Scans</button>
             </div>
-            <p id="binder-status" class="ocr-status" style="margin:0 0 8px;" aria-live="polite"></p>
+
             <div id="binder-filters" class="filter-chips"></div>
+
+            <details id="binder-manage-drawer" class="binder-drawer">
+              <summary>⚙️ Manage, Starter Presets &amp; Vault Sync</summary>
+              <div class="binder-drawer-body">
+                <div class="preset-row" style="margin:0 0 8px;">
+                  <span class="field-label">Quick Starter Lineups:</span>
+                  <div id="starter-lineup-presets" class="preset-chips"></div>
+                </div>
+                <div class="scanner-actions" style="margin-bottom:8px;">
+                  <button id="btn-open-vault-sync" class="action-btn secondary small-btn" type="button">🔗 Sync Vault</button>
+                  <button id="btn-export-binder" class="action-btn secondary small-btn" type="button">📤 Export JSON</button>
+                  <label class="action-btn secondary small-btn file-btn">
+                    📥 Import JSON
+                    <input id="file-import-binder" type="file" accept=".json,application/json" hidden />
+                  </label>
+                </div>
+                <button id="btn-reset-binder" class="pill-btn full-width" type="button" style="color:#fca5a5;border-color:rgba(239,68,68,0.4);">🧹 Reset Binder to Starter Deck</button>
+              </div>
+            </details>
+
+            <p id="binder-status" class="ocr-status" style="margin:6px 0 0;" aria-live="polite"></p>
           </div>
-          <div id="binder-grid" class="binder-grid"></div>
+
+          <!-- 3D Page-Turning 9-Pocket Binder Book Stage -->
+          <div id="binder-book-stage" class="binder-book-stage">
+            <div class="binder-spine" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div id="binder-grid" class="binder-grid"></div>
+          </div>
+
+          <div id="binder-pager" class="binder-pager" hidden>
+            <button id="btn-binder-prev" class="pill-btn" type="button">◀ Prev Page</button>
+            <span id="binder-page-label" class="binder-page-label">Page 1 of 1</span>
+            <button id="btn-binder-next" class="pill-btn" type="button">Next Page ▶</button>
+          </div>
         </section>
 
         <!-- TAB 3B: CUSTOM 20-CARD DECK BUILDER -->
