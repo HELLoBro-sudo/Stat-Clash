@@ -4476,3 +4476,129 @@ body.is-battle-fullscreen .main-content {
   color: #c5a26f;
   letter-spacing: 0.04em;
 }
+
+
+/* === FROSTED GLASS TOP-RIGHT HAMBURGER POPOVER === */
+.nav-drawer-dialog {
+  margin: calc(54px + env(safe-area-inset-top)) 12px auto auto !important;
+  width: min(276px, calc(100vw - 24px)) !important;
+  max-width: 276px !important;
+  padding: 12px !important;
+  border-radius: 20px !important;
+  background: rgba(16, 20, 27, 0.90) !important;
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.68) !important;
+  text-align: left !important;
+  animation: navPopIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.nav-drawer-dialog::backdrop {
+  background: rgba(2, 6, 23, 0.48) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+@keyframes navPopIn {
+  0% { opacity: 0; transform: translateY(-8px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 8px 8px;
+}
+.drawer-title {
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #f8fafc;
+}
+.drawer-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 99px;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  font-size: 0.82rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.drawer-close-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+.nav-drawer-dialog .drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.drawer-section-label {
+  font-size: 0.64rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #64748b;
+  padding: 6px 8px 3px;
+}
+.nav-drawer-dialog .drawer-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: none !important;
+  background: transparent !important;
+  padding: 7px 10px 7px 12px !important;
+  border-radius: 11px !important;
+  font-size: 0.86rem !important;
+  font-weight: 600 !important;
+  color: #e2e8f0 !important;
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.1s ease, color 0.14s ease;
+}
+.nav-drawer-dialog .drawer-item:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+}
+.nav-drawer-dialog .drawer-item:active {
+  transform: scale(0.98);
+}
+.drawer-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  flex-shrink: 0;
+}
+.nav-drawer-dialog .drawer-item.is-active {
+  background: rgba(197, 162, 111, 0.14) !important;
+  color: #f8fafc !important;
+  font-weight: 700 !important;
+}
+.nav-drawer-dialog .drawer-item.is-active .drawer-ico {
+  background: rgba(197, 162, 111, 0.24);
+}
+.nav-drawer-dialog .drawer-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  border-radius: 99px;
+  background: #c5a26f;
+}
+.nav-drawer-dialog .drawer-sep {
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin: 6px 8px;
+}

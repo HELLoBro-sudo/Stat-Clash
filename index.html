@@ -517,23 +517,25 @@
 
     </div>
 
-    <!-- Top-Right Hamburger Navigation & Match Menu -->
+    <!-- Top-Right Hamburger Navigation Popover -->
     <dialog id="nav-menu-dialog" class="result-dialog nav-drawer-dialog">
-      <div class="attack-modal-header">
-        <h3 style="margin:0;font-size:1.02rem;">⚡ STAT CLASH Menu</h3>
-        <button id="btn-close-nav-menu" class="clash-close-btn" style="position:static;width:30px;height:30px;font-size:0.85rem;" type="button" aria-label="Close menu">✕</button>
+      <div class="drawer-header">
+        <span class="drawer-title">Menu</span>
+        <button id="btn-close-nav-menu" class="drawer-close-btn" type="button" aria-label="Close menu">✕</button>
       </div>
       <div class="drawer-list">
-        <button id="btn-home-menu" class="drawer-item" type="button">🏠 Start Menu</button>
-        <button class="drawer-item nav-btn is-active" data-tab="battle" type="button">⚔️ Battle Arena</button>
-        <button class="drawer-item nav-btn" data-tab="scan" type="button">📷 Scan Sports Card</button>
-        <button class="drawer-item nav-btn" data-tab="decks" type="button">🗂️ Custom Decks (20-Card)</button>
-        <button class="drawer-item nav-btn" data-tab="binder" type="button">🃏 Card Binder</button>
-        <button class="drawer-item nav-btn" data-tab="rules" type="button">📘 Rules &amp; Type Wheel</button>
-        <button id="btn-drawer-tutorial" class="drawer-item" type="button">🎓 Tutorial Mode</button>
+        <div class="drawer-section-label">Navigate</div>
+        <button class="drawer-item nav-btn is-active" data-tab="battle" type="button"><span class="drawer-ico">⚔️</span><span>Battle</span></button>
+        <button class="drawer-item nav-btn" data-tab="scan" type="button"><span class="drawer-ico">📷</span><span>Scan Card</span></button>
+        <button class="drawer-item nav-btn" data-tab="decks" type="button"><span class="drawer-ico">🗂️</span><span>Decks</span></button>
+        <button class="drawer-item nav-btn" data-tab="binder" type="button"><span class="drawer-ico">🃏</span><span>Binder</span></button>
+        <button class="drawer-item nav-btn" data-tab="rules" type="button"><span class="drawer-ico">📘</span><span>Rules</span></button>
         <hr class="drawer-sep" />
-        <button id="btn-friend-match" class="drawer-item friend-pill" type="button">👥 Friend Code / Multiplayer</button>
-        <button id="btn-new-match" class="drawer-item" type="button">🔄 New Match</button>
+        <div class="drawer-section-label">Quick Actions</div>
+        <button id="btn-home-menu" class="drawer-item" type="button"><span class="drawer-ico">🏠</span><span>Start Menu</span></button>
+        <button id="btn-drawer-tutorial" class="drawer-item" type="button"><span class="drawer-ico">🎓</span><span>Tutorial</span></button>
+        <button id="btn-friend-match" class="drawer-item friend-pill" type="button"><span class="drawer-ico">👥</span><span>Multiplayer</span></button>
+        <button id="btn-new-match" class="drawer-item" type="button"><span class="drawer-ico">🔄</span><span>New Match</span></button>
       </div>
     </dialog>
 
