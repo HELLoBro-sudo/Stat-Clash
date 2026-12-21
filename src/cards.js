@@ -322,22 +322,38 @@ export function exportBinderFile(cards) {
 }
 
 /**
- * Merges sanitized imported cards into the current binder without duplicating existing IDs.
+ * Merges sanitized imported cards into the current binder:
+ * - Adds any new card IDs.
+ * - Refreshes imageUrl / backImageUrl / metadata on existing card IDs (preserving earned XP & level).
  */
 export function mergeImportedCards(importedCards) {
   const existing = loadRoster();
-  const existingIds = new Set(existing.map((c) => c.id));
+  const existingById = new Map(existing.map((c, idx) => [c.id, idx]));
   const added = [];
+  let updatedCount = 0;
+
   for (const card of importedCards) {
     if (!card || !card.id) continue;
-    if (!existingIds.has(card.id)) {
-      existingIds.add(card.id);
+    const existIdx = existingById.get(card.id);
+    if (existIdx === undefined) {
+      existingById.set(card.id, -1);
       added.push(card);
+    } else if (existIdx >= 0) {
+      const prev = existing[existIdx];
+      existing[existIdx] = {
+        ...prev,
+        ...card,
+        xp: Math.max(prev.xp || 0, card.xp || 0),
+        level: Math.max(prev.level || 1, card.level || 1),
+        imageUrl: card.imageUrl || prev.imageUrl || null,
+        backImageUrl: card.backImageUrl || prev.backImageUrl || null,
+      };
+      updatedCount += 1;
     }
   }
   const merged = [...added, ...existing];
   saveRoster(merged);
-  return { merged, addedCount: added.length };
+  return { merged, addedCount: added.length, updatedCount };
 }
 
 /**

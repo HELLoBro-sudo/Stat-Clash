@@ -3951,18 +3951,24 @@ function initEvents() {
           const clean = sanitizeRemoteCard(c);
           if (!clean) return null;
           clean.verified = Boolean(c.verified);
+          clean.verificationSource = typeof c.verificationSource === 'string' ? c.verificationSource.slice(0, 24) : null;
+          clean.vaultGrade = typeof c.vaultGrade === 'string' ? c.vaultGrade.slice(0, 18) : null;
+          clean.vaultProvider = typeof c.vaultProvider === 'string' ? c.vaultProvider.slice(0, 28) : null;
           clean.scanHash = typeof c.scanHash === 'string' ? c.scanHash.slice(0, 24) : null;
           return clean;
         })
         .filter(Boolean);
 
-      const { merged, addedCount } = mergeImportedCards(sanitized);
+      const { merged, addedCount, updatedCount } = mergeImportedCards(sanitized);
       roster = merged;
       renderBinder();
+      const parts = [];
+      if (addedCount > 0) parts.push(`${addedCount} new`);
+      if (updatedCount > 0) parts.push(`${updatedCount} updated`);
       $('binder-status').textContent =
-        addedCount > 0
-          ? `✅ Imported ${addedCount} new card${addedCount === 1 ? '' : 's'} (with images) into your Binder!`
-          : 'All cards in that file are already in your Binder.';
+        parts.length > 0
+          ? `✅ Imported ${parts.join(' & ')} card${addedCount + updatedCount === 1 ? '' : 's'} (with front & back art) into your Binder!`
+          : 'No valid cards found in that file.';
     } catch (err) {
       $('binder-status').textContent = err.message || 'Could not import binder file.';
     } finally {
