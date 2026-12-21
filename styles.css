@@ -4547,9 +4547,11 @@ body.is-battle-fullscreen .main-content {
 }
 .nav-drawer-dialog .drawer-item {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
   width: 100%;
   border: none !important;
   background: transparent !important;
@@ -4567,15 +4569,16 @@ body.is-battle-fullscreen .main-content {
 .nav-drawer-dialog .drawer-item:active {
   transform: scale(0.98);
 }
-.drawer-ico {
-  width: 28px;
-  height: 28px;
+.nav-drawer-dialog .drawer-ico {
+  width: 26px !important;
+  height: 26px !important;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.06);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.9rem;
+  font-size: 0.84rem !important;
+  line-height: 1;
   flex-shrink: 0;
 }
 .nav-drawer-dialog .drawer-item.is-active {
